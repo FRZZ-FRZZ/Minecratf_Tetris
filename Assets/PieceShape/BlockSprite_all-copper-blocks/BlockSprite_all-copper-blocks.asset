@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: BlockSprite_all-copper-blocks
+  m_EditorClassIdentifier: 
+  libraryName: BlockSprite_all-copper-blocks
+  libraryWeight: 1
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 3992511c02133bc4985d9fd5b07a90f8, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 57e19fa751842ae428c48ab78c8041a9, type: 3}
+  - {fileID: 8300000, guid: f6b1fa2bf6347dc49844574423becf8c, type: 3}
+  - {fileID: 8300000, guid: 2f6c21a4bb676f74c80b0ebbd86a0f4a, type: 3}
+  - {fileID: 8300000, guid: b540de76c4b0121448aae09f86b8efc4, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 7d62e50f80fc34a4d915b5e364609f85, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: c0e5a9171c24833468222e8cae6c8661, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 94bcdd27ee2e9a041bda3c59c81a7c4a, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: f56a65eb28d2be04c9e8c647ad0be1c6, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 9be972a0b37f5744fb776a5a047d8fda, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 2ae7a3ded528765428d654b78891d4de, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 42a2975165ca2da498218a2e54d21b4e, type: 3}
+    weight: 1
+  shapeJsonAssets: []

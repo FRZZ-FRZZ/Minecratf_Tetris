@@ -1,0 +1,27 @@
+{
+    "name": "lava6",
+    "weight": 2,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

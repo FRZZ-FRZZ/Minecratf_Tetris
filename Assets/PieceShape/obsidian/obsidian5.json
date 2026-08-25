@@ -1,0 +1,27 @@
+{
+    "name": "obsidian5",
+    "weight": 2,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false
+    ]
+}

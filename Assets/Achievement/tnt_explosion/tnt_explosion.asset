@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: tnt_explosion
+  m_EditorClassIdentifier: 
+  achievementId: tnt_explosion
+  title: "Boom\uFF01"
+  description: "\u827A\u672F\u5C31\u662F\u7206\u70B8!!!"
+  icon: {fileID: 21300000, guid: 637c88083be7e374cb44c3fe7d39b3fc, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: d6c7e8f9a0b1478890abcdef34567891, type: 2}

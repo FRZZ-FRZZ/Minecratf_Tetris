@@ -1,0 +1,11 @@
+---
+description: Unity Inspector 可配置参数必须使用中文显示
+alwaysApply: true
+---
+
+# Inspector 中文绘制
+
+- 所有在 Unity Inspector 中可配置的参数（`[SerializeField]`、`public` 序列化字段、`Header` 等）都必须以**中文**显示。
+- 新增或修改可配置字段时：加 `[ChineseLabel("中文名")]`，分组用 `[Header("中文分组")]`。
+- 不要只保留英文字段名给策划/自己在 Inspector 里看；代码内部变量名可用英文。
+- 使用项目中的 `ChineseLabelAttribute` + `ChineseLabelDrawer` 中文绘制器。

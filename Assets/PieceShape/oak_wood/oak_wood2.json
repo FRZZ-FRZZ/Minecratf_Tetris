@@ -1,0 +1,32 @@
+{
+    "name": "oak_wood2",
+    "weight": 1,
+    "spritePath": "Assets/Sprites/Shape/oak_wood.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/oak_wood/Wood_dig1.ogg.mp3",
+        "Assets/Audio/SFX/oak_wood/Wood_dig2.ogg.mp3",
+        "Assets/Audio/SFX/oak_wood/Wood_dig3.ogg.mp3",
+        "Assets/Audio/SFX/oak_wood/Wood_dig4.ogg.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

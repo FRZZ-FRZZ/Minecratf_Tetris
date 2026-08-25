@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: red_sand
+  m_EditorClassIdentifier: 
+  libraryName: red_sand
+  libraryWeight: 0.25
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: acdbdfa7fa58a5e449ed14171dc70d80, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 05d63ec92e6695a4588e4f546cf1c0b1, type: 3}
+  - {fileID: 8300000, guid: 1e558caa5a490ca4a9c321f9137fbb2a, type: 3}
+  - {fileID: 8300000, guid: 59fc83ebbd5580f46afae7d665597ee3, type: 3}
+  - {fileID: 8300000, guid: 004df7600e80a97488f3da275f9cb4f9, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 95c45ae61ae65b647bf471324e4894ba, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 9d28c4bead3846f48ac8e9e22d810316, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: af69efb95dbfe7b408080859c5c74f88, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: ccf1548d4af9aac49a1ecc29eb1ed7dc, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 1d5d0207d42de6f49a1c47b08e2c4b2d, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: fa5d586f25e5bad49910aa8fcfd992d4, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 76bb8a2036263b24b862facd96ecb4ee, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: d72c51d1d4dfa8a45b47200e9bb38a49, type: 3}
+    weight: 1
+  shapeJsonAssets: []

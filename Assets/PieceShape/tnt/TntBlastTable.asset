@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4634858227bcb842bcc32987777fb35, type: 3}
+  m_Name: TntBlastTable
+  m_EditorClassIdentifier: 
+  blastShape:
+    extent: 2
+    cells: 00010101000101010101010101010101010101010001010100
+    initialized: 1
+  blastOriginYOffset: 0.06125
+  explodeSfxClips:
+  - {fileID: 8300000, guid: f67a0e02bc7082f40b1c877705007db3, type: 3}
+  - {fileID: 8300000, guid: c2adc7d3bc2db654bbf7116deefab5e7, type: 3}
+  - {fileID: 8300000, guid: 039678cad51edd64989a6e5557a6ca9c, type: 3}
+  - {fileID: 8300000, guid: ba9b3c2df5f69224982b82522f49a960, type: 3}
+  explosionImmuneLibraries:
+  - {fileID: 11400000, guid: 1e580a9f1abd2fc46a0dc36aaa7a908e, type: 2}
+  - {fileID: 11400000, guid: 0c239578882e0c04b84d1343174b2408, type: 2}
+  - {fileID: 11400000, guid: 1dbf1fab314973a41ae6ef20ad7522ec, type: 2}
+  - {fileID: 11400000, guid: 507c143cec0cd4643b51e937871f76b9, type: 2}
+  - {fileID: 11400000, guid: ad6b3c55e6ac6194296437e31f598fe0, type: 2}
+  primedSfxClips:
+  - {fileID: 8300000, guid: 3912090b5f8e1e2448d5b655bc945d8b, type: 3}
+  explodeZoomOut: 0.2
+  explodeZoomOutSeconds: 0.2
+  explodeZoomRestoreSeconds: 0.4
+  legacyBlastRadius: 2

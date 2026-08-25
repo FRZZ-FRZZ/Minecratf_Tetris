@@ -1,0 +1,27 @@
+{
+    "name": "pig1",
+    "weight": 1,
+    "spritePath": "Assets/Sprites/Shape/pig.png",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+}

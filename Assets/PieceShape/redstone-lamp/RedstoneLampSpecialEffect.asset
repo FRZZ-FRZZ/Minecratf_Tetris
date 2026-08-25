@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd0c5368f48765a4384272ccaee34eee, type: 3}
+  m_Name: RedstoneLampSpecialEffect
+  m_EditorClassIdentifier: 
+  offSprite: {fileID: 21300000, guid: db31751d0f7ec61499c0a29fe47f0ab8, type: 3}
+  onSprite: {fileID: 21300000, guid: 9c05df6c1bfc5fb4f856f706791b1f75, type: 3}
+  chargeTag: "\u7EA2\u77F3\u5145\u80FD"
+  lampTag: "\u7EA2\u77F3\u706F"

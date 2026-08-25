@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: lock_1000
+  m_EditorClassIdentifier: 
+  achievementId: lock_1000
+  title: "\u4E00\u5343\u6B21\u9501\u5B9A"
+  description: "\u7D2F\u8BA1\u9501\u5B9A\u65B9\u5757 1000 \u6B21"
+  icon: {fileID: 21300000, guid: 681ec635021bedd4aac4e557b1df7f01, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: e3e4e5e6f7f6478890abcdef55555553, type: 2}

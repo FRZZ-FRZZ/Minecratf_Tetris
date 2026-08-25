@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: bookshelf
+  m_EditorClassIdentifier: 
+  libraryName: bookshelf
+  libraryWeight: 1
+  isSolidEntity: 1
+  isCombustible: 1
+  pieceSprite: {fileID: 21300000, guid: dcb642d416c138741879dd48bb9ed574, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: b8ce23a37fbced148a063ddc3db4b930, type: 3}
+  - {fileID: 8300000, guid: b1f91e3ad886121419265dab78ca1225, type: 3}
+  - {fileID: 8300000, guid: 3579562848a692c4098a11c82d34cb82, type: 3}
+  - {fileID: 8300000, guid: 73d22259a7931af44925d305caf96432, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 1ed117631f2eb32419d0975b9b5cbdcb, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: cd83fd8259fe59f41bcfa932537b7e0f, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: f7bf582f36b6e374e8961d58ed1e2989, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 1a82469e413b59c43803aff7f03e3b52, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 510d65ea1bf31034f98c63c053b5d1e7, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 077afb2244dfbe44eb2109d8bc109f3e, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 396f134de0128014ba120ed0a746eeba, type: 3}
+    weight: 1
+  shapeJsonAssets: []

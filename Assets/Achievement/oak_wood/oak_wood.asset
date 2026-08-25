@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: oak_wood
+  m_EditorClassIdentifier: 
+  achievementId: oak_wood
+  title: "\u6728\u5934"
+  description: "\u60F3\u81F4\u5BCC\uFF0C\u5148\u64B8\u6811\uFF01"
+  icon: {fileID: 21300000, guid: 578cef80e8aefb149ad6e10e77350ce5, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: 26c562e4bfb99af478fc1724e38f2225, type: 2}

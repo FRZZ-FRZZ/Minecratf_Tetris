@@ -1,0 +1,27 @@
+{
+    "name": "crafting_table_top5",
+    "weight": 1,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 2,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false
+    ]
+}

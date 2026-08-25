@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: Sulfur Caves
+  m_EditorClassIdentifier: 
+  achievementId: Sulfur Caves
+  title: "\u786B\u9EC4\u6D1E\u7A74"
+  description: "\u9501\u5B9A\u7FA4\u7CFB\u786B\u9EC4\u6D1E\u7A74\u7684\u6C34"
+  icon: {fileID: 21300000, guid: 55886c793e9bfe14db6d6c5109a823e7, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: 880cf25c9a24eda4caa1319490110eec, type: 2}

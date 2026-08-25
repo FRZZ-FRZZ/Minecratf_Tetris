@@ -1,0 +1,27 @@
+{
+    "name": "sand1",
+    "weight": 2,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 1,
+    "cells": [
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

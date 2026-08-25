@@ -1,0 +1,32 @@
+{
+    "name": "lime-wool1",
+    "weight": 1,
+    "spritePath": "Assets/Sprites/Shape/obsidian.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/obsidian/Dig.stone1.wav.mp3",
+        "Assets/Audio/SFX/obsidian/Dig.stone2.wav.mp3",
+        "Assets/Audio/SFX/obsidian/Dig.stone3.wav.mp3",
+        "Assets/Audio/SFX/obsidian/Dig.stone4.wav.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 1,
+    "cells": [
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

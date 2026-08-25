@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: crafting_table_front
+  m_EditorClassIdentifier: 
+  libraryName: crafting_table_front
+  libraryWeight: 0.6
+  isSolidEntity: 1
+  isCombustible: 1
+  pieceSprite: {fileID: 21300000, guid: 692e112e3a9fa3a44a1ee51893338051, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: c94b8463d22cc6f408dc1c10b8fa69d2, type: 3}
+  - {fileID: 8300000, guid: 3dc97b37455c8a247913db214fce2fed, type: 3}
+  - {fileID: 8300000, guid: 726ae04fe55a6504889733503c065a8f, type: 3}
+  - {fileID: 8300000, guid: 8044fa7a2f1aa6c4db8753c2a49caf59, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 4bfbecbbe863ff345b9ff664c94535d1, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 95b854396605fe24e977d342e66d5dfb, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 8a57db09a1b77c549b6cbe5a35409f09, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 8a0b76b3ac08d0542bd767d101055dde, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 25fa7d7d1593e2948987ce2ea1674d78, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 490cb33b80b2c2d4fb1c8d34c141f476, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: c591ff69abc930c44af2166802d0621d, type: 3}
+    weight: 1
+  shapeJsonAssets: []

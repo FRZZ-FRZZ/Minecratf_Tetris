@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: yellow-wool
+  m_EditorClassIdentifier: 
+  libraryName: yellow-wool
+  libraryTag: wool
+  libraryWeight: 0.2
+  isSolidEntity: 1
+  isCombustible: 1
+  pieceSprite: {fileID: 21300000, guid: 3da8c00a254711345a611e99d4887f25, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: a9336672e4a1396429535f3c3cef4961, type: 3}
+  - {fileID: 8300000, guid: c9da1f34d889a174c8e39d9c971d4367, type: 3}
+  - {fileID: 8300000, guid: 9ffee5f3df364a541863cf1c47f470c7, type: 3}
+  - {fileID: 8300000, guid: 23c1d80546768b54a9104fb024b6f44f, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 0747b613ea3cb0847aafa305ccb9f95a, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 166f314e8cd13f84caaa073c2b758578, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: c5c00ea266015c1489805d9d556f835b, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 97ce386cf72e66b478adcc1d522a6bdd, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 32b40439eb745a04080383d0e605d5a6, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 9830eb7df5673154abb145f0459b03aa, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 4615aed726bebe6488430c6f60b1f38c, type: 3}
+    weight: 1
+  shapeJsonAssets: []

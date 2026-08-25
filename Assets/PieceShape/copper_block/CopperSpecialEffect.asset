@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6afb4350a552ad04d9d450a6a03e4be3, type: 3}
+  m_Name: CopperSpecialEffect
+  m_EditorClassIdentifier: 
+  copperTag: "\u94DC\u5757"
+  locksPerStage: 3
+  copperSprite: {fileID: 21300000, guid: ee796f24d8d740f49817d4a3a80b9c68, type: 3}
+  exposedSprite: {fileID: 21300000, guid: ec78c3c500c965e4a92de57b2d1a07c7, type: 3}
+  weatheredSprite: {fileID: 21300000, guid: 5f6cb58a35868d74fa1eb3ade2b45e19, type: 3}
+  oxidizedSprite: {fileID: 21300000, guid: 8444751ca358b90468989494315ba3fc, type: 3}

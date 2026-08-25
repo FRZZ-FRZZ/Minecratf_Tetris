@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e39488765b419b84484f4d764ae9caec, type: 3}
+  m_Name: SlimeBlockSpecialEffect
+  m_EditorClassIdentifier: 
+  slimeTag: "\u7C98\u6DB2\u5757"
+  slimeImmuneLibraries:
+  - {fileID: 11400000, guid: 0c239578882e0c04b84d1343174b2408, type: 2}
+  - {fileID: 11400000, guid: 1dbf1fab314973a41ae6ef20ad7522ec, type: 2}
+  - {fileID: 11400000, guid: 1e580a9f1abd2fc46a0dc36aaa7a908e, type: 2}
+  - {fileID: 11400000, guid: ad6b3c55e6ac6194296437e31f598fe0, type: 2}

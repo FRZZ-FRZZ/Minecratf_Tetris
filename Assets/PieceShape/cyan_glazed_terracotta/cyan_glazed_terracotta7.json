@@ -1,0 +1,27 @@
+{
+    "name": "cyan_glazed_terracotta7",
+    "weight": 1,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 1,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+}

@@ -1,0 +1,32 @@
+{
+    "name": "dirt5",
+    "weight": 1,
+    "spritePath": "Assets/Sprites/Shape/dirt.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/dirt/Dig.gravel1.wav.mp3",
+        "Assets/Audio/SFX/dirt/Dig.gravel2.wav.mp3",
+        "Assets/Audio/SFX/dirt/Dig.gravel3.wav.mp3",
+        "Assets/Audio/SFX/dirt/Dig.gravel4.wav.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 2,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false
+    ]
+}

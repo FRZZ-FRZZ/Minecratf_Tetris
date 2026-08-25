@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: Barrier
+  m_EditorClassIdentifier: 
+  libraryName: Barrier
+  libraryWeight: 0.02
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 9335bc2d9e06d4948b7c97cb3a1a4cae, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 830615a80c7d7134980707217c1587e2, type: 3}
+  - {fileID: 8300000, guid: e5d295b8efdb9cc4c954cb0b180b849c, type: 3}
+  - {fileID: 8300000, guid: cb0b58fe479071b41a811069ae7424f1, type: 3}
+  - {fileID: 8300000, guid: d091a27538f35304d881099ab9e4e393, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: e8d0a83ec7c162e46bca759fff322f71, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: d6198293ff831fc418f18b5e3252e1ae, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: f4f94f67c78b622448987adcd26728bb, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 510e6e1e1d0768e4ba48a0d7761f6aab, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 4740a062ff96ec74285b0760d1a32fce, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: e947c28c7158d7f438bc45a08bad4e4a, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: dd61b5522eea3514fa4f260f44da4d45, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 17880291209bf53458a9883515c95011, type: 3}
+    weight: 1
+  shapeJsonAssets: []

@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: bedrock
+  m_EditorClassIdentifier: 
+  libraryName: bedrock
+  libraryWeight: 0.28
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 0403e8c27eb557f4182327f490609549, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 830615a80c7d7134980707217c1587e2, type: 3}
+  - {fileID: 8300000, guid: e5d295b8efdb9cc4c954cb0b180b849c, type: 3}
+  - {fileID: 8300000, guid: cb0b58fe479071b41a811069ae7424f1, type: 3}
+  - {fileID: 8300000, guid: d091a27538f35304d881099ab9e4e393, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 6143758d40481f644a19de3815f77b6f, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 8a6d54b9dd220a142a1c6d4863327782, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 3b6e145db062355438dd1dca13a0819d, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: dda5be00c2c47594e8afa952fcbaadf9, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: c0703502a5057844b93996f416f85f98, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: d9503e6a7a68e3d448751160d26ff382, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 75f67eee8c86b9643a1252114b501ddd, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 1b33deef1a1c1d3469ba75e1eeecbf2a, type: 3}
+    weight: 1
+  shapeJsonAssets: []

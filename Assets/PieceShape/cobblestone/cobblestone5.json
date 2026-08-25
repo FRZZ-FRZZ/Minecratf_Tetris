@@ -1,0 +1,32 @@
+{
+    "name": "cobblestone5",
+    "weight": 1,
+    "spritePath": "Assets/Sprites/Shape/cobblestone.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/redstone_block/Stone_dig1.ogg.mp3",
+        "Assets/Audio/SFX/redstone_block/Stone_dig2.ogg.mp3",
+        "Assets/Audio/SFX/redstone_block/Stone_dig3.ogg.mp3",
+        "Assets/Audio/SFX/stone/Dig.stone4.wav.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 2,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false
+    ]
+}

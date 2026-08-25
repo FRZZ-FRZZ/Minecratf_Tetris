@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6f7a8b9c0d1418890abcdef88888888, type: 3}
+  m_Name: LockShapeAchievementUnlockCondition
+  m_EditorClassIdentifier: 
+  achievement: {fileID: 11400000, guid: 10dce8c4945c1ab40b8f67848645a9b0, type: 2}
+  targetShapeLibrary: {fileID: 11400000, guid: f3209d1d48a8c294c9b2244a309a9ea9, type: 2}

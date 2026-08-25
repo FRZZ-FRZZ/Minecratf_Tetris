@@ -1,0 +1,32 @@
+{
+    "name": "stone1",
+    "weight": 2,
+    "spritePath": "Assets/Sprites/Shape/stone.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/redstone_block/Stone_dig1.ogg.mp3",
+        "Assets/Audio/SFX/redstone_block/Stone_dig2.ogg.mp3",
+        "Assets/Audio/SFX/redstone_block/Stone_dig3.ogg.mp3",
+        "Assets/Audio/SFX/stone/Dig.stone4.wav.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 1,
+    "cells": [
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

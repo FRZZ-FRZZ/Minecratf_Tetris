@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: pink_glazed_terracotta
+  m_EditorClassIdentifier: 
+  libraryName: pink_glazed_terracotta
+  libraryWeight: 0.1
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: b9142c7a54b7f784b88a22d527283085, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 8160205b14fca944caa471da9c699126, type: 3}
+  - {fileID: 8300000, guid: 826a84e3a7f05c4438e302b060937574, type: 3}
+  - {fileID: 8300000, guid: 1579623cc67a04248b23e9681eb4843f, type: 3}
+  - {fileID: 8300000, guid: 9cae0dd01cedafa48b9c7f6893fb0111, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 001445504f8dc3e4f8fcc02dad282435, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: c15bb03aba7a6d444806ba7b9b4a3811, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: eae808319084b1f47a12c494979493d2, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 66016ae44aebda041b9b5abce39d7980, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 405e6a6b83eec5f4cb74d0b464e31f77, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: e38d9da6970a03b489398d3cb1804925, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 6b3740e0f64c2ea4f9d7a1551d35e70a, type: 3}
+    weight: 1
+  shapeJsonAssets: []

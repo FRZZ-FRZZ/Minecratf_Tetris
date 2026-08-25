@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: copper_block
+  m_EditorClassIdentifier: 
+  achievementId: copper_block
+  title: "\u4E3A\u4E86\u8BA9\u6E38\u620F\u66F4\u597D\u73A9"
+  description: "\u6211\u4EEC\u4E3AMC\u6DFB\u52A0\u4E8632768\u79CD\u94DC\u5757"
+  icon: {fileID: 21300000, guid: ee796f24d8d740f49817d4a3a80b9c68, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: dbe3bf2a860a19d44bb6ffcd072be8e2, type: 2}

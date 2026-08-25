@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: copper_block
+  m_EditorClassIdentifier: 
+  libraryName: copper_block
+  libraryWeight: 0.95
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: ee796f24d8d740f49817d4a3a80b9c68, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 57e19fa751842ae428c48ab78c8041a9, type: 3}
+  - {fileID: 8300000, guid: f6b1fa2bf6347dc49844574423becf8c, type: 3}
+  - {fileID: 8300000, guid: 2f6c21a4bb676f74c80b0ebbd86a0f4a, type: 3}
+  - {fileID: 8300000, guid: b540de76c4b0121448aae09f86b8efc4, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: cefe2b80b0f44a74c9ad6f68b2987c94, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 7d22a72fb110953499764e9072b9d47e, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 39f2457b3d817524eadc8b2b7feee6da, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: d0bc01f2f853bd446bf14b985dc410ae, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: abde8b80a7770064ea909df399fdac2c, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 9f239edef171fbf4dab96a4f5a5fcdc0, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 7c8bd4a4c07967c4e92b844684ca22ed, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: f55d63c60747c7c48b9ce2405a838a89, type: 3}
+    weight: 1
+  shapeJsonAssets: []

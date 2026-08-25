@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: oak_wood
+  m_EditorClassIdentifier: 
+  libraryName: oak_wood
+  libraryWeight: 1
+  isSolidEntity: 1
+  isCombustible: 1
+  pieceSprite: {fileID: 21300000, guid: 578cef80e8aefb149ad6e10e77350ce5, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 75160c3d1c5cdd243a0a590c69e6c987, type: 3}
+  - {fileID: 8300000, guid: 6bcce9000773056409694f5c423380fa, type: 3}
+  - {fileID: 8300000, guid: 6adfe38865a59c240bce2929b0bf57d9, type: 3}
+  - {fileID: 8300000, guid: 41592732fd4ded941aea5713160d9232, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 1943fd538b24cce4f8f803787e21e3ad, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 3dde72c77a70ae14791f89d8c6c4cca7, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: ac74dfe2d7bef0c4a86e64320fb7afc6, type: 3}
+    weight: 1
+  shapeJsonAssets: []

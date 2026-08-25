@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: glass
+  m_EditorClassIdentifier: 
+  libraryName: glass
+  libraryWeight: 1
+  isSolidEntity: 0
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 122ce5558757fca43a9d6d058215f267, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 8056c85b37c499c4faaa28c4c2b5a558, type: 3}
+  - {fileID: 8300000, guid: 70ca102271689f44fbbaada46971b6c8, type: 3}
+  - {fileID: 8300000, guid: 9034fe7c165b2be4db31e7f7029e56af, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: e1a2b3c4d5e6f708192a3b4c5d6e7f80, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: e63d2c974afdc124aa9ad9e52b393201, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: ec5ba51c34a8fe64989de95b19aff049, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 7dc66cdb188e5ce4db261de99aef9648, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: b03809eeb169f824d9cbb721aaee8771, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 605e4e15a83466444ae40228632abb1a, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 504766f3f898cb8458014995cdccab77, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 884411bf33c85e94e9e2f9c0b1945e3c, type: 3}
+    weight: 1
+  shapeJsonAssets: []

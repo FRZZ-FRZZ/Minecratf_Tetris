@@ -1,0 +1,27 @@
+{
+    "name": "cherry_wood2",
+    "weight": 1,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 0,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+    ]
+}

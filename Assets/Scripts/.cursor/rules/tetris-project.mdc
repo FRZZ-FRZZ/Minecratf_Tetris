@@ -1,0 +1,38 @@
+---
+description: Minecraft 特效俄罗斯方块项目的核心约束与协作方式
+alwaysApply: true
+---
+
+# Minecratf_Tetris 项目规则
+
+## 大方向
+
+制作带特殊效果的俄罗斯方块游戏（Minecraft 风格）。所有实现应服务这一目标，不要偏离。
+
+## 只改脚本，不改资产
+
+- 用户**未明确**提出修改 Unity 场景/资产时：禁止修改场景、Prefab、材质、贴图等资产。
+- 只修改 `Assets/Scripts` 下的脚本代码。
+- 需要挂载组件或摆放物体时：用文字说明用户在 Unity 编辑器里怎么操作，不要直接改 `.unity` / `.prefab`。
+
+## 描述不清时先反问
+
+- 用户描述不准确、有歧义、或关键参数未定时：先多次反问确认，再动手。
+- 不要靠猜测补全需求后直接实现。
+
+## 只做明确要求的功能
+
+- 只实现用户当前明确提出的功能。
+- 不要自行扩展（例如顺手加分数、UI、音效、完整方块系统等未要求内容）。
+- 不要预做“以后可能用到”的系统。
+
+## Inspector 中文
+
+- 所有 Unity 可配置参数必须以中文绘制：`[ChineseLabel("中文名")]`，分组用 `[Header("中文")]`。
+
+## 成就资产目录
+
+- 路径：`Assets/Achievement/{achievementId}/`
+- **文件夹名必须与成就 ID 相同**（不可用中文标题作文件夹名）。
+- 文件夹内：`{achievementId}.asset`（成就定义）+ 解锁条件源资源（如 `LockCountAchievementUnlockCondition.asset`）。
+- 新成就登记到 `Assets/Resources/AchievementRegistry.asset`。

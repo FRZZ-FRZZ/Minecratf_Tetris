@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: Barrier
+  m_EditorClassIdentifier: 
+  achievementId: Barrier
+  title: "\u6700\u597D\u7684\u65B9\u5757"
+  description: "\u662F\u90A3\u4E9B\u4E0D\u8BB2\u7A76\u827A\u672F\u7684\u65B9\u5757\uFF01:D"
+  icon: {fileID: 21300000, guid: 9335bc2d9e06d4948b7c97cb3a1a4cae, type: 3}
+  iconAnimFps: 10
+  embeddedGifBytes: 
+  unlockCondition: {fileID: 11400000, guid: 894bbdd2bcdcf104baceb98c0ae4b1a8, type: 2}
