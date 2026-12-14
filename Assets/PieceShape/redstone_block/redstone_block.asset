@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: redstone_block
   m_EditorClassIdentifier: 
   libraryName: redstone_block
+  chineseDisplayName: 红石块
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: sandstorm
+  m_EditorClassIdentifier: 
+  achievementId: sandstorm
+  title: "\u6C99\u5C18\u66B4"
+  description: "\u6C99\u5B50\u4E0B\u843D\u9014\u4E2D\u6D88\u6389\u4E00\u884C"
+  icon: {fileID: 21300000, guid: 0c1727be6f1ef2e4cb0f763a7fc33603, type: 3}
+  iconAnimFps: 10
+  hideWhenLocked: 0
+  embeddedGifBytes: 
+  embeddedSpriteSheetFrames: []
+  unlockCondition: {fileID: 11400000, guid: a5b6c7d8e9f0418890abcdef00000c43, type: 2}

@@ -27,6 +27,12 @@ public class PieceShape
     public const string EffectCombustible = "可燃";
     public const string EffectSand = "沙子";
     public const string EffectScaffolding = "脚手架";
+    public const string EffectCactus = "仙人掌";
+    public const string EffectAnvil = "铁砧";
+    public const string EffectNetherite = "下界合金";
+    public const string EffectCommandBlock = "命令方块";
+    public const string EffectSponge = "海绵";
+    public const string EffectSeaLantern = "海晶灯";
 
     public static bool TryGetFluidPieceKind(PieceShape shape, out FluidKind kind)
     {
@@ -56,15 +62,18 @@ public class PieceShape
             return false;
 
         return IsLeafEffectTag(tag) ||
-               string.Equals(tag, EffectScaffolding, StringComparison.OrdinalIgnoreCase);
+               string.Equals(tag, EffectScaffolding, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(tag, EffectAnvil, StringComparison.OrdinalIgnoreCase);
     }
     public const string EffectBedrock = "基岩";
     public const string EffectCopper = "铜块";
+    public const string EffectSulfurMonster = "硫方怪";
     public const string EffectWater = "水";
     public const string EffectLava = "熔岩";
     public const string EffectLavaWaterStone = "熔岩遇水石头";
     public const string EffectLavaWaterCobble = "熔岩遇水圆石";
     public const string EffectWaterFilled = "含水";
+    public const string EffectIce = "冰块";
 
     /// <summary>熔岩-水反应生成的实体固体（圆石/石头/黑曜石）。</summary>
     public static bool IsLavaWaterReactionSolidEffect(string effectId)
@@ -76,6 +85,14 @@ public class PieceShape
                string.Equals(effectId, EffectLavaWaterCobble, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(effectId, EffectObsidian, StringComparison.OrdinalIgnoreCase);
     }
+
+    public static bool IsSulfurMonsterEffect(string effectId) =>
+        !string.IsNullOrEmpty(effectId) &&
+        string.Equals(effectId, EffectSulfurMonster, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsGlassEffect(string effectId) =>
+        !string.IsNullOrEmpty(effectId) &&
+        string.Equals(effectId, EffectGlass, StringComparison.OrdinalIgnoreCase);
 
     public string name = "NewPiece";
 
@@ -106,6 +123,10 @@ public class PieceShape
     /// <summary>运行时由形状库贴图写入；优先于 spritePath。</summary>
     [System.NonSerialized]
     public Sprite stampedSprite;
+
+    /// <summary>运行时：随机贴图已抽定，再盖章不再重抽；不进 JSON。</summary>
+    [System.NonSerialized]
+    public bool randomSpriteLocked;
 
     /// <summary>运行时由形状库序列帧动画写入；不进 JSON。</summary>
     [System.NonSerialized]
@@ -174,6 +195,11 @@ public class PieceShape
         (!string.IsNullOrEmpty(effectId) &&
          string.Equals(effectId, EffectObsidian, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>运行时：仙人掌在每列最下方再附一格沙子（本地 Y 可小于 0）。已盖章后不再按剩余格重算。</summary>
+    [System.NonSerialized] public bool sandFootStamped;
+
+    [System.NonSerialized] public int[] sandFootLocalY;
+
     public bool GetCell(int x, int y)
     {
         if (!IsValid(x, y))
@@ -210,6 +236,7 @@ public class PieceShape
             isObsidian = isObsidian,
             topExposedSprite = topExposedSprite,
             stampedSprite = stampedSprite,
+            randomSpriteLocked = randomSpriteLocked,
             animatedFrames = animatedFrames,
             animatedFps = animatedFps,
             animatedMaskSprite = animatedMaskSprite,
@@ -224,6 +251,8 @@ public class PieceShape
             weight = weight < 1 ? 1 : weight,
             pivotX = pivotX,
             pivotY = pivotY,
+            sandFootStamped = sandFootStamped,
+            sandFootLocalY = sandFootLocalY == null ? null : (int[])sandFootLocalY.Clone(),
             cells = new bool[CellCount]
         };
         Array.Copy(cells, clone.cells, CellCount);

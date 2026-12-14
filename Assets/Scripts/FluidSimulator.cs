@@ -67,18 +67,40 @@ public sealed class FluidSimulator : IFluidSimHost
     public bool CellNeedsFlowSimulation(int x, int y) =>
         _needs.NeedsFlowSimulation(x, y);
 
+    /// <summary>
+    /// 消行用更严停稳：本格仍需流动、队列中，或横向仍不平衡（即使此刻被竖落优先挡住）。
+    /// </summary>
+    public bool CellIsSettledForLineClear(int x, int y)
+    {
+        if (_board == null || !_board.IsInside(x, y))
+            return false;
+
+        if (_board.GetFluidAmount(_kind, x, y) < FluidConstants.FullLineClearMin)
+            return false;
+
+        if (_needs.NeedsFlowSimulation(x, y))
+            return false;
+
+        // 潜伏横流不平衡：不计入消行，避免未铺平却播消行音效
+        if (_needs.NeedsHorizontalFlowCore(x, y))
+            return false;
+
+        var cell = new Vector2Int(x, y);
+        if (_pending.Contains(cell) || _inQueue.Contains(cell))
+            return false;
+
+        return true;
+    }
+
     public void ScanAndStartFalling() => WakeUnsettledCells();
 
     public void WakeUnsettledCells()
     {
-        if (_suppressScan || _board == null || ShouldIgnoreExternalWake())
+        if (_suppressScan || _board == null)
             return;
 
-        if (MarkUnsettledFluidPending())
-        {
-            MarkFlowActive();
-            _boardNotifyPending = true;
-        }
+        // 流动中也允许并入未稳格，避免漏检导致停住
+        EnqueueUnsettledCells();
     }
 
     public void EnqueueUnsettledCells()
@@ -126,15 +148,13 @@ public sealed class FluidSimulator : IFluidSimHost
 
         _needs.SetStepMoveCap(StepMoveCap);
 
-        if (_queue.Count == 0 && _pending.Count == 0)
+        // 每 tick 加强扫描：队列非空时也并入新的未稳格，替代假消行外挂唤醒
+        if (MarkUnsettledFluidPending())
         {
-            if (MarkUnsettledFluidPending())
-            {
-                MarkFlowActive();
-                _boardNotifyPending = true;
-            }
+            MarkFlowActive();
+            _boardNotifyPending = true;
         }
-        else
+        else if (_queue.Count > 0 || _pending.Count > 0)
         {
             MarkFlowActive();
         }
@@ -464,9 +484,6 @@ public sealed class FluidSimulator : IFluidSimHost
         FluidRuntime runtime = FluidRuntime.Find(_board);
         return runtime != null && runtime.HasAnyUnsettledFluid();
     }
-
-    private bool ShouldIgnoreExternalWake() =>
-        _queue.Count > 0 || _pending.Count > 0 || _scanQueued;
 
     private void MarkFlowActive() => _flowInProgress = true;
 

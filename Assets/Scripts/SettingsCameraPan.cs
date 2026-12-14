@@ -59,6 +59,9 @@ public class SettingsCameraPan : MonoBehaviour
 
         float restY = UiCameraPanState.GameplayRestY;
         float targetY = open ? restY + settingsPanY : restY;
+        // 音量页会改 X；退出设置时一并归位，避免被 BeginPan 取消后 X 留在左侧
+        if (!open && UiCameraPanState.HasGameplayRestX)
+            ApplyCameraX(UiCameraPanState.GameplayRestX);
         StartPan(targetY);
     }
 
@@ -117,6 +120,16 @@ public class SettingsCameraPan : MonoBehaviour
 
         Vector3 p = _cameraTransform.position;
         p.y = y;
+        _cameraTransform.position = p;
+    }
+
+    private void ApplyCameraX(float x)
+    {
+        if (_cameraTransform == null)
+            return;
+
+        Vector3 p = _cameraTransform.position;
+        p.x = x;
         _cameraTransform.position = p;
     }
 

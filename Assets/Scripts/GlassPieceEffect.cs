@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 玻璃特殊效果：不挡碰撞；新块锁定时打碎压住格与四邻接玻璃。
+/// 玻璃特殊效果：开启特殊效果时不挡碰撞，锁定时打碎压住格与四邻接玻璃；
+/// 关闭「启用方块特殊效果」时玻璃按实心挡（见 TetrisBoard.BlocksCollision），且不碎裂。
 /// 创建：Tools → Tetris → 特殊效果 → 玻璃
 /// </summary>
 public class GlassPieceEffect : PieceEffect
@@ -73,11 +74,8 @@ public class GlassPieceEffect : PieceEffect
 
                 int bx = originX + lx;
                 int by = originY + ly;
-                if (!board.IsGlass(bx, by))
-                    continue;
-
-                board.ClearCellSilent(bx, by);
-                broken++;
+                if (BreakGlassCell(board, shape, originX, originY, bx, by))
+                    broken++;
             }
         }
 
@@ -126,10 +124,8 @@ public class GlassPieceEffect : PieceEffect
         {
             int x = (int)(key >> 32);
             int y = (int)(key & 0xffffffffL);
-            if (!board.IsGlass(x, y))
-                continue;
-            board.ClearCellSilent(x, y);
-            broken++;
+            if (BreakGlassCell(board, shape, originX, originY, x, y))
+                broken++;
         }
 
         if (broken > 0)
@@ -140,9 +136,39 @@ public class GlassPieceEffect : PieceEffect
 
     private static void TryMarkGlassBreak(TetrisBoard board, int x, int y, HashSet<long> toBreak)
     {
-        if (board == null || !board.IsGlass(x, y))
+        if (!CanBreakGlassAt(board, x, y))
             return;
         toBreak.Add(PackCell(x, y));
+    }
+
+    private static bool CanBreakGlassAt(TetrisBoard board, int x, int y) =>
+        board != null &&
+        board.IsGlass(x, y) &&
+        !board.IsProtectedFromGlassBreak(x, y);
+
+    /// <summary>碎裂单格；硫块若将吞噬该格则先缓存 release 再清空。</summary>
+    private static bool BreakGlassCell(
+        TetrisBoard board,
+        PieceShape shape,
+        int originX,
+        int originY,
+        int x,
+        int y)
+    {
+        if (!CanBreakGlassAt(board, x, y))
+            return false;
+
+        if (shape != null && PieceShape.IsSulfurMonsterEffect(shape.effectId))
+        {
+            board.CaptureSulfurDevouredReleaseBeforeGlassBreak(shape, originX, originY, x, y);
+            board.ClearCellSilentPreservingSulfurDevouredRelease(x, y);
+        }
+        else
+        {
+            board.ClearCellSilent(x, y);
+        }
+
+        return true;
     }
 
     private static long PackCell(int x, int y) => ((long)x << 32) | (uint)y;

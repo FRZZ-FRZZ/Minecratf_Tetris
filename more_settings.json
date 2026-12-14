@@ -1,0 +1,16 @@
+{
+    "lockCameraImpulse": true,
+    "lockFlash": true,
+    "vibrate": true,
+    "weatherEffects": true,
+    "wetReflect": true,
+    "thunderSkyFlash": true,
+    "achievementToast": true,
+    "nextPiecePreview": true,
+    "boardGrid": true,
+    "fluidSystem": true,
+    "pieceSpecialEffects": true,
+    "randomShapes": false,
+    "shapeLibrary": true,
+    "debugKeys": true
+}

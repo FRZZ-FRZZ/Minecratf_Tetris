@@ -17,5 +17,7 @@ MonoBehaviour:
   description: "\u7D2F\u8BA1\u5F97\u5206\u8FBE\u5230 2000"
   icon: {fileID: 21300000, guid: 6cb4103ce5105304fa7f1d053c7a2694, type: 3}
   iconAnimFps: 10
+  hideWhenLocked: 0
   embeddedGifBytes: 
+  embeddedSpriteSheetFrames: []
   unlockCondition: {fileID: 11400000, guid: fdc5c77ff60d448e9f3e51a8e7900220, type: 2}

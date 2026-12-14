@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: cobblestone
   m_EditorClassIdentifier: 
   libraryName: cobblestone
+  chineseDisplayName: 圆石
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

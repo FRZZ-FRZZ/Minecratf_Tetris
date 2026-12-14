@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: slime_block
   m_EditorClassIdentifier: 
   libraryName: slime_block
+  chineseDisplayName: 粘液块
   libraryWeight: 0.1
   isSolidEntity: 1
   isCombustible: 0

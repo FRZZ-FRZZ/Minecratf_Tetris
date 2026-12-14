@@ -39,6 +39,10 @@ public static class SettingsMode
         }
 
         IsOpen = open;
+        if (!IsOpen && MoreSettingsMode.IsOpen)
+            MoreSettingsMode.SetOpen(false);
+        if (!IsOpen && VolumeSettingsMode.IsOpen)
+            VolumeSettingsMode.SetOpen(false);
         Changed?.Invoke(IsOpen);
     }
 }

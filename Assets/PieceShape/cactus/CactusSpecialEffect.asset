@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89ac102d788a2da47ab846d6e64b4c77, type: 3}
+  m_Name: CactusSpecialEffect
+  m_EditorClassIdentifier: 
+  cactusTag: "\u4ED9\u4EBA\u638C"
+  sandTag: "\u6C99\u5B50"
+  sandSprite: {fileID: 21300000, guid: 0c1727be6f1ef2e4cb0f763a7fc33603, type: 3}
+  sandFallCellsPerSecond: 12

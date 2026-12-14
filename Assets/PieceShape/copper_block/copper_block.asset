@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: copper_block
   m_EditorClassIdentifier: 
   libraryName: copper_block
+  chineseDisplayName: 铜块
   libraryWeight: 0.95
   isSolidEntity: 1
   isCombustible: 0

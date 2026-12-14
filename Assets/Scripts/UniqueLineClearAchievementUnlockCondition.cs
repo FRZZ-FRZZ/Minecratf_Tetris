@@ -9,7 +9,8 @@ using UnityEngine;
     order = 5)]
 public class UniqueLineClearAchievementUnlockCondition : AchievementUnlockCondition
 {
-    public override string GetSummary() => "消除一行，且该行方块互不重复";
+    public override string GetSummary() =>
+        "消除一行，且该行每格底图互不重复（随机羊毛/玻璃不同颜色算不同方块）";
 
     public override void OnUniqueLineCleared(AchievementSystem system)
     {

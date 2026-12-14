@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: pink_glazed_terracotta
   m_EditorClassIdentifier: 
   libraryName: pink_glazed_terracotta
+  chineseDisplayName: 粉红色带釉陶瓦
   libraryWeight: 0.1
   isSolidEntity: 1
   isCombustible: 0

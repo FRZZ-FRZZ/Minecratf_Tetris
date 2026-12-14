@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: TreeSpecialEffect
   m_EditorClassIdentifier: 
   leafSprite: {fileID: 21300000, guid: 73c310495488f21458e42b6dd014f175, type: 3}
-  leafTag: "\u6811\u53F6"
+  leafTag: "\u6A31\u82B1\u6811\u53F6"
   leafPlaceSfxClips:
   - {fileID: 8300000, guid: 62896110a4ac3644fb86e466e10adf33, type: 3}
   - {fileID: 8300000, guid: aff17617cf23af846b62ee95cc494b92, type: 3}

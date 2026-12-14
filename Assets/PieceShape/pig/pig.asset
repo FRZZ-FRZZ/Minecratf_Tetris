@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: pig
   m_EditorClassIdentifier: 
   libraryName: pig
+  chineseDisplayName: 猪
   libraryWeight: 0.05
   isSolidEntity: 1
   isCombustible: 0

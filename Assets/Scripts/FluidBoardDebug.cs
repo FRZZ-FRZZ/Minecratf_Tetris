@@ -87,6 +87,10 @@ public sealed class FluidBoardDebug : MonoBehaviour
         if (board == null)
             return null;
 
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        return board.GetComponent<FluidBoardDebug>();
+#endif
+
         var existing = board.GetComponent<FluidBoardDebug>();
         if (existing != null)
             return existing;
@@ -113,6 +117,10 @@ public sealed class FluidBoardDebug : MonoBehaviour
         _board = GetComponent<TetrisBoard>();
         if (_board == null)
             _board = FindObjectOfType<TetrisBoard>();
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        debugEnabled = false;
+        enabled = false;
+#endif
     }
 
     private void OnEnable()

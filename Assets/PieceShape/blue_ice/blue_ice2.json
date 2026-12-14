@@ -1,0 +1,27 @@
+{
+    "name": "blue_ice2",
+    "weight": 1,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+    ]
+}

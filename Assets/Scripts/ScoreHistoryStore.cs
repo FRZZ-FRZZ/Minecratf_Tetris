@@ -63,14 +63,30 @@ public static class ScoreHistoryStore
         return _cache.highScore;
     }
 
+    /// <summary>
+    /// 局内即时刷新：当前分超过历史最高时写入存档并返回 true。
+    /// 不追加历史列表（历史仍只在局终 RecordGame 写入）。
+    /// </summary>
+    public static bool TryUpdateHighScore(int score)
+    {
+        EnsureLoaded();
+        if (score < 0)
+            score = 0;
+        if (score <= _cache.highScore)
+            return false;
+
+        _cache.highScore = score;
+        Save();
+        return true;
+    }
+
     public static void Reload()
     {
         _loaded = false;
         EnsureLoaded();
     }
 
-    private static string FilePath =>
-        Path.Combine(Application.persistentDataPath, FileName);
+    private static string FilePath => GameLocalPaths.GetFilePath(FileName);
 
     private static void EnsureLoaded()
     {

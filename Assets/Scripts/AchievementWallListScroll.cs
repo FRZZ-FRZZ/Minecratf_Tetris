@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -91,9 +92,19 @@ public class AchievementWallListScroll : MonoBehaviour
     [ChineseLabel("滚动条排序")]
     [SerializeField] private int scrollbarSortingOrder = 310;
 
+    [Header("激活条件")]
+    [ChineseLabel("界面门控")]
+    [SerializeField] private ActiveUiGate activeUiGate = ActiveUiGate.AchievementWall;
+
     [Header("引用")]
     [ChineseLabel("检测用摄像机")]
     [SerializeField] private Camera pointerCamera;
+
+    public enum ActiveUiGate
+    {
+        [InspectorName("成就墙")] AchievementWall = 0,
+        [InspectorName("更多设置")] MoreSettings = 1,
+    }
 
     private SpriteMask _mask;
     private static Sprite _maskSprite;
@@ -106,6 +117,10 @@ public class AchievementWallListScroll : MonoBehaviour
     private float _resolvedMaskHeight;
     private bool _scrollbarDragging;
     private float _thumbDragGrabOffsetY;
+
+    /// <summary>更多设置：场景里摆好的 Content.localPosition.y，滚动只在此基础上加减。</summary>
+    private float _contentRestLocalY;
+    private bool _hasContentRestLocalY;
 
     private bool _contentDragActive;
     private float _contentDragStartScrollY;
@@ -129,27 +144,100 @@ public class AchievementWallListScroll : MonoBehaviour
     private SettingsCameraPan _settingsCameraPan;
 
     public Transform ContentRoot => contentRoot;
+    public float MaskWidth => maskWidth;
+    public float ScrollbarWidth => scrollbarWidth;
+    public float ScrollbarGap => scrollbarGap;
     public bool HasScrollRange => _maxScrollY - _minScrollY > 0.001f;
+    public bool AcceptsPointer => IsGateOpen;
+
+    /// <summary>克隆列表后重绑内容与滚动条，避免仍指向原来的 List。</summary>
+    public void PrepareClonedInstance(AchievementWallListScroll source)
+    {
+        Transform content = transform.Find(ContentName);
+        if (content != null)
+            contentRoot = content;
+
+        _scrollY = 0f;
+        _mask = null;
+        _scrollbarRoot = null;
+        _scrollbarTrack = null;
+        _scrollbarThumb = null;
+        _trackRenderer = null;
+        _thumbRenderer = null;
+        _trackCollider = null;
+        _thumbCollider = null;
+        _trackHandle = null;
+        _thumbHandle = null;
+
+        CacheHierarchyReferences();
+        EnsureScrollbarHierarchy(createIfMissing: true);
+        if (_trackHandle != null)
+            _trackHandle.Setup(this, AchievementWallScrollBarHandle.HandleKind.Track);
+        if (_thumbHandle != null)
+            _thumbHandle.Setup(this, AchievementWallScrollBarHandle.HandleKind.Thumb);
+
+        if (contentRoot != null && source != null)
+        {
+            Vector3 pos = contentRoot.localPosition;
+            pos.y = source.ContentRestLocalY;
+            contentRoot.localPosition = pos;
+            _contentRestLocalY = pos.y;
+            _hasContentRestLocalY = true;
+        }
+        else
+        {
+            _hasContentRestLocalY = false;
+        }
+
+        RebuildMask();
+    }
+
+    public float ContentRestLocalY =>
+        _hasContentRestLocalY && contentRoot != null
+            ? _contentRestLocalY
+            : (contentRoot != null ? contentRoot.localPosition.y : 0f);
+
+    private bool IsGateOpen =>
+        activeUiGate == ActiveUiGate.MoreSettings
+            ? MoreSettingsMode.IsOpen
+            : AchievementViewMode.IsOpen;
+
+    /// <summary>
+    /// 更多设置：不自动迁移/改挂场景手摆层级；仍允许滚动 Content、更新 Mask 尺寸与滚动条。
+    /// </summary>
+    private bool SkipHierarchyMigrate => activeUiGate == ActiveUiGate.MoreSettings;
 
     private void Awake()
     {
         RegisterClipShader();
-        EnsureHierarchy(migrateLayout: Application.isPlaying);
-        RebuildMask();
+        if (SkipHierarchyMigrate)
+        {
+            CacheHierarchyReferences();
+            CaptureContentRestLocalY();
+            EnsureScrollbarHierarchy(createIfMissing: Application.isPlaying);
+            RebuildMask();
+        }
+        else
+        {
+            EnsureHierarchy(migrateLayout: Application.isPlaying);
+            RebuildMask();
+        }
     }
 
     private void OnEnable()
     {
         RegisterClipShader();
         AchievementViewMode.Changed += OnAchievementViewModeChanged;
+        MoreSettingsMode.Changed += OnMoreSettingsModeChanged;
         SettingsMode.Changed += OnSettingsModeChanged;
-        if (!AchievementViewMode.IsOpen)
+        if (!IsGateOpen)
             ResetScroll();
     }
 
     private void OnDisable()
     {
         AchievementViewMode.Changed -= OnAchievementViewModeChanged;
+        MoreSettingsMode.Changed -= OnMoreSettingsModeChanged;
         SettingsMode.Changed -= OnSettingsModeChanged;
         CancelScheduledHideScrollbar();
         EndContentDrag();
@@ -157,7 +245,7 @@ public class AchievementWallListScroll : MonoBehaviour
 
     private void Update()
     {
-        if (!Application.isPlaying || !AchievementViewMode.IsOpen)
+        if (!Application.isPlaying || !IsGateOpen)
             return;
 
         HandleScrollbarDragInput();
@@ -168,7 +256,7 @@ public class AchievementWallListScroll : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!Application.isPlaying || !AchievementViewMode.IsOpen)
+        if (!Application.isPlaying || !IsGateOpen)
             return;
 
         if (clipTextMeshes && _mask != null)
@@ -216,10 +304,13 @@ public class AchievementWallListScroll : MonoBehaviour
 
         if (touch.phase == TouchPhase.Began)
         {
-            if (IsPointerOverScrollbar(touch.position))
+            if (IsPointerOverScrollbar(touch.position) || IsPointerOverForeignScrollbar(touch.position))
                 return;
 
             if (dragScrollOnlyWhenPointerOverMask && !IsPointerOverMask(touch.position))
+                return;
+
+            if (!OwnsContentDragSide(touch.position))
                 return;
 
             _contentDragActive = true;
@@ -248,10 +339,13 @@ public class AchievementWallListScroll : MonoBehaviour
     {
         if (Input.GetMouseButtonDown(0))
         {
-            if (IsPointerOverScrollbar(Input.mousePosition))
+            if (IsPointerOverScrollbar(Input.mousePosition) || IsPointerOverForeignScrollbar(Input.mousePosition))
                 return;
 
             if (dragScrollOnlyWhenPointerOverMask && !IsPointerOverMask(Input.mousePosition))
+                return;
+
+            if (!OwnsContentDragSide(Input.mousePosition))
                 return;
 
             _contentDragActive = true;
@@ -306,6 +400,27 @@ public class AchievementWallListScroll : MonoBehaviour
 
     private void OnAchievementViewModeChanged(bool open)
     {
+        if (activeUiGate != ActiveUiGate.AchievementWall)
+            return;
+
+        if (open)
+        {
+            RefreshAfterRebuild();
+            ScrollToTop();
+        }
+        else
+        {
+            EndContentDrag();
+            ResetScroll();
+            UpdateScrollbarVisual();
+        }
+    }
+
+    private void OnMoreSettingsModeChanged(bool open)
+    {
+        if (activeUiGate != ActiveUiGate.MoreSettings)
+            return;
+
         if (open)
         {
             RefreshAfterRebuild();
@@ -321,6 +436,9 @@ public class AchievementWallListScroll : MonoBehaviour
 
     private void OnSettingsModeChanged(bool open)
     {
+        if (activeUiGate != ActiveUiGate.AchievementWall)
+            return;
+
         if (open)
             ScheduleHideScrollbarAfterSettingsPan();
         else
@@ -380,7 +498,7 @@ public class AchievementWallListScroll : MonoBehaviour
         if (!showScrollbar || !HasScrollRange)
             return false;
 
-        if (AchievementViewMode.IsOpen)
+        if (IsGateOpen)
             return true;
 
         if (SettingsMode.IsTransitioningFromAchievement)
@@ -392,7 +510,14 @@ public class AchievementWallListScroll : MonoBehaviour
     /// <summary>成就条目生成并布局完成后调用。</summary>
     public void RefreshAfterRebuild()
     {
-        EnsureHierarchy(migrateLayout: false);
+        if (SkipHierarchyMigrate)
+        {
+            CacheHierarchyReferences();
+            CaptureContentRestLocalY();
+        }
+        else
+            EnsureHierarchy(migrateLayout: false);
+
         RebuildMask();
         ApplyMaskToSprites();
         RecalculateScrollBounds();
@@ -404,10 +529,11 @@ public class AchievementWallListScroll : MonoBehaviour
 
     public void ResetScroll() => ScrollToTop();
 
-    /// <summary>将列表滚动到最上方（首条成就）。</summary>
+    /// <summary>将列表滚动到最上方（首条）。更多设置未溢出时保持场景里的 Content 原位。</summary>
     public void ScrollToTop()
     {
         StopScrollMotion();
+        CaptureContentRestLocalY();
         RecalculateScrollBounds();
         ApplyScrollPosition(HasScrollRange ? _minScrollY : 0f, allowRubberBand: false);
         CommitScrollVisual();
@@ -582,8 +708,24 @@ public class AchievementWallListScroll : MonoBehaviour
             return;
 
         Vector3 local = contentRoot.localPosition;
-        local.y = _scrollY;
+        local.y = ResolveContentLocalY(_scrollY);
         contentRoot.localPosition = local;
+    }
+
+    private float ResolveContentLocalY(float scrollY)
+    {
+        if (SkipHierarchyMigrate && _hasContentRestLocalY)
+            return _contentRestLocalY + scrollY;
+        return scrollY;
+    }
+
+    private void CaptureContentRestLocalY()
+    {
+        if (!SkipHierarchyMigrate || contentRoot == null || _hasContentRestLocalY)
+            return;
+
+        _contentRestLocalY = contentRoot.localPosition.y;
+        _hasContentRestLocalY = true;
     }
 
     private void RecalculateScrollBounds()
@@ -608,6 +750,12 @@ public class AchievementWallListScroll : MonoBehaviour
             bottom = Mathf.Min(bottom, y - halfH);
         }
 
+        if (float.IsInfinity(top) || float.IsInfinity(bottom))
+        {
+            ClearScrollMetrics();
+            return;
+        }
+
         float contentHeight = top - bottom;
         _contentHeight = contentHeight;
 
@@ -619,10 +767,21 @@ public class AchievementWallListScroll : MonoBehaviour
         }
 
         float halfMask = viewportHeight * 0.5f;
-        _minScrollY = halfMask - top;
-        _maxScrollY = -halfMask - bottom;
-        if (_minScrollY > _maxScrollY)
-            (_minScrollY, _maxScrollY) = (_maxScrollY, _minScrollY);
+        float absMin = halfMask - top;
+        float absMax = -halfMask - bottom;
+        if (absMin > absMax)
+            (absMin, absMax) = (absMax, absMin);
+
+        if (SkipHierarchyMigrate && _hasContentRestLocalY)
+        {
+            _minScrollY = absMin - _contentRestLocalY;
+            _maxScrollY = absMax - _contentRestLocalY;
+        }
+        else
+        {
+            _minScrollY = absMin;
+            _maxScrollY = absMax;
+        }
     }
 
     private void ClearScrollMetrics()
@@ -656,12 +815,35 @@ public class AchievementWallListScroll : MonoBehaviour
         if (contentRoot == null)
             return;
 
+        int back = maskBackSortingOrder;
+        int front = maskFrontSortingOrder;
+        if (back > front)
+            (back, front) = (front, back);
+
         SpriteRenderer[] renderers = contentRoot.GetComponentsInChildren<SpriteRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
-            if (renderers[i] == null)
+            SpriteRenderer sr = renderers[i];
+            if (sr == null)
                 continue;
-            renderers[i].maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+
+            sr.enabled = true;
+            // SpriteMask 自定义区间外的 VisibleInsideMask 会被裁没：把条目底图/按钮拉进区间
+            if (sr.sortingOrder <= back || sr.sortingOrder >= front)
+            {
+                int span = Mathf.Max(1, front - back - 1);
+                // 背景偏后、复选框偏前：按原相对顺序挤进 (back, front)
+                int preferred = sr.sortingOrder < back
+                    ? back + 1 + (sr.sortingOrder % span + span) % span
+                    : front - 1;
+                if (string.Equals(sr.gameObject.name, "Checkbox", StringComparison.OrdinalIgnoreCase))
+                    preferred = Mathf.Min(front - 1, back + 2);
+                else if (string.Equals(sr.gameObject.name, "Background", StringComparison.OrdinalIgnoreCase))
+                    preferred = back + 1;
+                sr.sortingOrder = preferred;
+            }
+
+            sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
         }
     }
 
@@ -705,12 +887,23 @@ public class AchievementWallListScroll : MonoBehaviour
         float sx = spriteSize.x > 1e-4f ? maskWidth / spriteSize.x : maskWidth;
         float sy = spriteSize.y > 1e-4f ? maskHeight / spriteSize.y : maskHeight;
         _mask.transform.localScale = new Vector3(sx, sy, 1f);
-        _mask.transform.localPosition = Vector3.zero;
-        _mask.transform.localRotation = Quaternion.identity;
+        // 更多设置：不强制把 Mask 拉回原点，只更新尺寸
+        if (!SkipHierarchyMigrate)
+        {
+            _mask.transform.localPosition = Vector3.zero;
+            _mask.transform.localRotation = Quaternion.identity;
+        }
     }
 
     private void EnsureHierarchy(bool migrateLayout)
     {
+        if (SkipHierarchyMigrate)
+        {
+            CacheHierarchyReferences();
+            EnsureScrollbarHierarchy(createIfMissing: true);
+            return;
+        }
+
         EnsureMaskHierarchy(createIfMissing: true);
         EnsureContentHierarchy(createIfMissing: true);
         MigrateDirectChildrenToContent();
@@ -1139,6 +1332,54 @@ public class AchievementWallListScroll : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 同时存在左右两列时，指针在两列中线左侧只拖左侧列表，右侧只拖右侧列表。
+    /// </summary>
+    private bool OwnsContentDragSide(Vector2 screenPosition)
+    {
+        AchievementWallListScroll other = FindOtherOpenList();
+        if (other == null)
+            return true;
+
+        Camera cam = pointerCamera != null ? pointerCamera : Camera.main;
+        float thisX;
+        float otherX;
+        if (cam != null)
+        {
+            thisX = cam.WorldToScreenPoint(transform.position).x;
+            otherX = cam.WorldToScreenPoint(other.transform.position).x;
+        }
+        else
+        {
+            thisX = transform.position.x;
+            otherX = other.transform.position.x;
+        }
+
+        if (Mathf.Abs(thisX - otherX) < 1f)
+            return GetInstanceID() < other.GetInstanceID();
+
+        float midX = (thisX + otherX) * 0.5f;
+        bool thisIsLeft = thisX < otherX;
+        bool pointerOnLeft = screenPosition.x < midX;
+        return pointerOnLeft == thisIsLeft;
+    }
+
+    private AchievementWallListScroll FindOtherOpenList()
+    {
+        AchievementWallListScroll[] all = FindObjectsOfType<AchievementWallListScroll>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            AchievementWallListScroll other = all[i];
+            if (other == null || other == this || !other.isActiveAndEnabled)
+                continue;
+            if (other.activeUiGate != activeUiGate || !other.IsGateOpen)
+                continue;
+            return other;
+        }
+
+        return null;
+    }
+
     private bool IsPointerOverMask()
     {
         return IsPointerOverMask(Input.mousePosition);
@@ -1175,6 +1416,29 @@ public class AchievementWallListScroll : MonoBehaviour
 
         if (_thumbCollider != null && _thumbCollider.enabled && _thumbCollider.OverlapPoint(point))
             return true;
+
+        return false;
+    }
+
+    private bool IsPointerOverForeignScrollbar(Vector2 screenPosition)
+    {
+        Camera cam = pointerCamera != null ? pointerCamera : Camera.main;
+        if (cam == null)
+            return false;
+
+        Vector3 world = cam.ScreenToWorldPoint(screenPosition);
+        Collider2D[] hits = Physics2D.OverlapPointAll(new Vector2(world.x, world.y));
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i] == null)
+                continue;
+            AchievementWallScrollBarHandle handle = hits[i].GetComponent<AchievementWallScrollBarHandle>();
+            if (handle == null)
+                continue;
+            if (handle.transform == _scrollbarTrack || handle.transform == _scrollbarThumb)
+                continue;
+            return true;
+        }
 
         return false;
     }
@@ -1223,6 +1487,12 @@ public class AchievementWallListScroll : MonoBehaviour
     {
         if (this == null)
             return;
+
+        if (SkipHierarchyMigrate)
+        {
+            CacheHierarchyReferences();
+            return;
+        }
 
         EnsureHierarchy(migrateLayout: true);
         RebuildMask();

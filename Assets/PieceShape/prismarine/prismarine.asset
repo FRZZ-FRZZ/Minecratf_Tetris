@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: prismarine
+  m_EditorClassIdentifier: 
+  libraryName: prismarine
+  chineseDisplayName: "\u6D77\u6676\u77F3"
+  libraryTag: 
+  libraryWeight: 0.5
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: -794529209, guid: 58b08778da22b984cb971c3694788d10, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 8160205b14fca944caa471da9c699126, type: 3}
+  - {fileID: 8300000, guid: 826a84e3a7f05c4438e302b060937574, type: 3}
+  - {fileID: 8300000, guid: 1579623cc67a04248b23e9681eb4843f, type: 3}
+  - {fileID: 8300000, guid: 9cae0dd01cedafa48b9c7f6893fb0111, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 437610f7bfa768447a8af53712216623, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 0361d34edbb01284689c2e590827f6a1, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 982e3ffd2b06ddd478af2c7638c0d93c, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 40afc1015c58f044ca524670af7c1c08, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: e24a1feecd95cfd458e0d9cd4a9b8b6c, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 9b1dea04a2b604240a4d4ddbb9122f2d, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: cc6326e5e324cd1469b9cd687a35779e, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: ebbb7561a81fb424abfff710866243c9, type: 3}
+    weight: 1
+  shapeJsonAssets: []

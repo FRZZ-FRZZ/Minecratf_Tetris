@@ -39,6 +39,11 @@ Recordings/
 [Aa]ssets/[Ss]treamingAssets/aa.meta
 [Aa]ssets/[Ss]treamingAssets/aa/*
 
+# Local scratch / backups
+_backups/
+_tmp/
+MatchLogs/
+
 # OS / secrets
 .DS_Store
 Thumbs.db

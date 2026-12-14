@@ -2,6 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 分数达到指定值时解锁。
+/// 本局得分或历史最高分达标均可解锁。
 /// </summary>
 public class ScoreAchievementUnlockCondition : AchievementUnlockCondition
 {
@@ -22,10 +23,10 @@ public class ScoreAchievementUnlockCondition : AchievementUnlockCondition
     public override string GetSummary()
     {
         if (!followHistoricalHighScore)
-            return $"分数 ≥ {requiredScore}";
+            return $"分数/历史最高 ≥ {requiredScore}";
 
         int displayTarget = ResolveDisplayScore();
-        return $"解锁：分数 ≥ {requiredScore}；描述随历史最高（当前 {displayTarget}）";
+        return $"解锁：分数/历史最高 ≥ {requiredScore}；描述随历史最高（当前 {displayTarget}）";
     }
 
     /// <summary>跟随历史最高分时返回动态描述，否则返回 null。</summary>
@@ -37,11 +38,18 @@ public class ScoreAchievementUnlockCondition : AchievementUnlockCondition
         return $"历史最高得分 {ResolveDisplayScore()} !!!";
     }
 
-    public void OnScoreChanged(AchievementSystem system, int score)
+    public override void OnScoreChanged(AchievementSystem system, int score)
     {
         AchievementDefinition def = Achievement;
         if (system == null || def == null || system.IsUnlocked(def))
             return;
+
+        if (system.DebugUnlockEventsEnabled)
+        {
+            Debug.Log(
+                $"[AchievementUnlock][Score] id={def.Id} score={score}/{requiredScore}",
+                system);
+        }
 
         if (score >= requiredScore)
             system.TryUnlock(def);

@@ -26,7 +26,13 @@ public class AchievementDefinition : ScriptableObject
     [ChineseLabel("图标动画帧率")]
     [SerializeField, Min(0.1f)] private float iconAnimFps = 10f;
 
+    [ChineseLabel("未解锁时隐藏")]
+    [SerializeField] private bool hideWhenLocked;
+
     [SerializeField, HideInInspector] private byte[] embeddedGifBytes;
+
+    /// <summary>多切片图集图标的序列帧（构建后也能播，不依赖 AssetDatabase）。</summary>
+    [SerializeField, HideInInspector] private Sprite[] embeddedSpriteSheetFrames;
 
     [SerializeField, HideInInspector] private AchievementUnlockCondition unlockCondition;
 
@@ -47,6 +53,9 @@ public class AchievementDefinition : ScriptableObject
 
     public float IconAnimFps => iconAnimFps;
 
+    /// <summary>为 true 时：未解锁不进成就墙，解锁后才显示。</summary>
+    public bool HideWhenLocked => hideWhenLocked;
+
     public Sprite[] GetIconFrames()
     {
         if (_cachedIconFrames != null && _cachedIconFrames.Length > 0)
@@ -55,7 +64,10 @@ public class AchievementDefinition : ScriptableObject
         if (icon == null)
             return System.Array.Empty<Sprite>();
 
-        _cachedIconFrames = GifSpriteLoader.LoadFramesFromSprite(icon, embeddedGifBytes);
+        _cachedIconFrames = GifSpriteLoader.LoadFramesFromSprite(
+            icon,
+            embeddedGifBytes,
+            embeddedSpriteSheetFrames);
         if (_cachedIconFrames == null || _cachedIconFrames.Length == 0)
             _cachedIconFrames = new[] { icon };
 
@@ -69,7 +81,12 @@ public class AchievementDefinition : ScriptableObject
             name = achievementId.Trim();
 
         _cachedIconFrames = null;
+        bool dirty = false;
         if (GifSpriteLoader.TryRefreshEmbeddedGifBytes(icon, ref embeddedGifBytes))
+            dirty = true;
+        if (GifSpriteLoader.TryRefreshEmbeddedSpriteSheetFrames(icon, ref embeddedSpriteSheetFrames))
+            dirty = true;
+        if (dirty)
             UnityEditor.EditorUtility.SetDirty(this);
 
         if (iconAnimFps < 0.1f)
@@ -88,11 +105,16 @@ public class AchievementDefinition : ScriptableObject
         if (string.IsNullOrEmpty(folder))
             return;
 
-        string[] guids = UnityEditor.AssetDatabase.FindAssets("t:AchievementUnlockCondition", new[] { folder });
+        // 不能用 t:AchievementUnlockCondition：对子类 ScriptableObject 经常扫不到，反而会把已有引用清掉
+        string[] guids = UnityEditor.AssetDatabase.FindAssets("t:ScriptableObject", new[] { folder });
         AchievementUnlockCondition matched = null;
         for (int i = 0; i < guids.Length; i++)
         {
             string condPath = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[i]);
+            if (string.IsNullOrEmpty(condPath) ||
+                string.Equals(condPath, path, System.StringComparison.OrdinalIgnoreCase))
+                continue;
+
             var condition = UnityEditor.AssetDatabase.LoadAssetAtPath<AchievementUnlockCondition>(condPath);
             if (condition == null)
                 continue;
@@ -105,11 +127,29 @@ public class AchievementDefinition : ScriptableObject
             break;
         }
 
-        if (matched == unlockCondition)
+        // 扫不到时保留原引用，绝不写成 null
+        if (matched == null || matched == unlockCondition)
             return;
 
         unlockCondition = matched;
         UnityEditor.EditorUtility.SetDirty(this);
     }
+
+    /// <summary>运行时/编辑器补绑：供 AchievementSystem 在 UnlockCondition 为空时写入。</summary>
+    public void EditorSetUnlockCondition(AchievementUnlockCondition condition)
+    {
+        if (condition == unlockCondition)
+            return;
+        unlockCondition = condition;
+        UnityEditor.EditorUtility.SetDirty(this);
+    }
 #endif
+
+    /// <summary>运行时设置解锁条件（不依赖 OnValidate / AssetDatabase）。</summary>
+    public void SetRuntimeUnlockCondition(AchievementUnlockCondition condition)
+    {
+        if (condition == null)
+            return;
+        unlockCondition = condition;
+    }
 }

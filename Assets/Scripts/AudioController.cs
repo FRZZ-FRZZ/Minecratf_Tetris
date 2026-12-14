@@ -7,6 +7,8 @@ using System.Collections.Generic;
 /// </summary>
 public class AudioController : MonoBehaviour
 {
+    private static AudioController _instance;
+
     [Header("子控制器")]
     [ChineseLabel("BGM控制器")]
     [SerializeField] private BgmController bgm;
@@ -19,17 +21,24 @@ public class AudioController : MonoBehaviour
     [ChineseLabel("总静音")]
     [SerializeField] private bool masterMuted;
 
+    public static AudioController Instance
+    {
+        get
+        {
+            if (_instance != null)
+                return _instance;
+            _instance = FindObjectOfType<AudioController>();
+            return _instance;
+        }
+    }
+
     public BgmController Bgm => bgm;
     public SfxController Sfx => sfx;
 
     public float MasterVolume
     {
         get => masterVolume;
-        set
-        {
-            masterVolume = Mathf.Clamp01(value);
-            ApplyMaster();
-        }
+        set => AudioVolumeStore.SetMaster(value);
     }
 
     public bool MasterMuted
@@ -44,15 +53,24 @@ public class AudioController : MonoBehaviour
 
     private void Awake()
     {
+        _instance = this;
         ResolveChildren();
         AudioListener.pause = false;
-        ApplyMaster();
+        ApplyVolumesFromStore();
+        AudioVolumeStore.Changed += OnVolumeStoreChanged;
     }
 
     private void OnEnable()
     {
         AudioListener.pause = false;
-        ApplyMaster();
+        ApplyVolumesFromStore();
+    }
+
+    private void OnDestroy()
+    {
+        AudioVolumeStore.Changed -= OnVolumeStoreChanged;
+        if (_instance == this)
+            _instance = null;
     }
 
     private void Start()
@@ -60,7 +78,7 @@ public class AudioController : MonoBehaviour
         ResolveChildren();
         // Game 视图点过静音会留下 AudioListener.pause=true，启动时清掉
         AudioListener.pause = false;
-        ApplyMaster();
+        ApplyVolumesFromStore();
         if (bgm != null && bgm.Count > 0 && !bgm.IsPlaying)
             bgm.EnsurePlaying();
     }
@@ -72,6 +90,25 @@ public class AudioController : MonoBehaviour
             return;
         ApplyMaster();
     }
+
+    private void OnVolumeStoreChanged() => ApplyVolumesFromStore();
+
+    /// <summary>从存档同步三项音量到 AudioListener / BGM / SFX。</summary>
+    public void ApplyVolumesFromStore()
+    {
+        masterVolume = AudioVolumeStore.Master;
+        ApplyMaster();
+        if (bgm != null)
+            bgm.Volume = AudioVolumeStore.Bgm;
+        if (sfx != null)
+            sfx.Volume = AudioVolumeStore.Sfx;
+    }
+
+    public void AdjustMasterVolume(float delta) => AudioVolumeStore.AdjustMaster(delta);
+
+    public void AdjustBgmVolume(float delta) => AudioVolumeStore.AdjustBgm(delta);
+
+    public void AdjustSfxVolume(float delta) => AudioVolumeStore.AdjustSfx(delta);
 
     public void ResolveChildren()
     {
@@ -99,6 +136,19 @@ public class AudioController : MonoBehaviour
 
         bgm.ResolveSource();
         sfx.ResolveSource();
+    }
+
+    /// <summary>开屏预加载：收集 BGM / 消行等音效。</summary>
+    public void CollectWarmupClips(List<AudioClip> dst)
+    {
+        if (dst == null)
+            return;
+
+        ResolveChildren();
+        if (bgm != null)
+            bgm.CollectWarmupClips(dst);
+        if (sfx != null)
+            sfx.CollectWarmupClips(dst);
     }
 
     public void PlayBgm(AudioClip clip, bool restart = true)
@@ -177,9 +227,6 @@ public class AudioController : MonoBehaviour
     private void ApplyMaster()
     {
         float v = masterMuted ? 0f : Mathf.Clamp01(masterVolume);
-        // 未显式静音时，避免 masterVolume 序列化为 0 导致全局无声
-        if (!masterMuted && v <= 0.0001f)
-            v = 1f;
         AudioListener.volume = v;
     }
 }

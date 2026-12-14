@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: blue_ice
+  m_EditorClassIdentifier: 
+  libraryName: blue_ice
+  chineseDisplayName: "\u84DD\u51B0"
+  libraryTag: 
+  libraryWeight: 0.1
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: bc5f3250f9acb974e9d2c4ea6b6e9cc4, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 23b281a0e5b3cac4cb289c5687e36fd1, type: 3}
+  - {fileID: 8300000, guid: ce712bb7c0db25d4a9643c3cdd714cb5, type: 3}
+  - {fileID: 8300000, guid: 401a980d2a8f1fb4b8abf2a9941de3e4, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 529a08f5cc57c1e4cb838382ffe50c58, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: efa7b460757708240b09970cc26ed764, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 66a7dab4db817fe428ae640157b917af, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 9119f0b7cae329d4789e1816997ee858, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 86861d1c930aeb546867815b67f706ee, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: e1069802a9620c146a9ff3c059716d6b, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 8612472e83df40a4fa3f004ba5d848fe, type: 3}
+    weight: 1
+  shapeJsonAssets: []

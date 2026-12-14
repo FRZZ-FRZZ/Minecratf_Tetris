@@ -12,7 +12,10 @@ using UnityEditor;
 /// </summary>
 public static class GifSpriteLoader
 {
-    public static Sprite[] LoadFramesFromSprite(Sprite source, byte[] embeddedGifBytes = null)
+    public static Sprite[] LoadFramesFromSprite(
+        Sprite source,
+        byte[] embeddedGifBytes = null,
+        Sprite[] embeddedSpriteSheetFrames = null)
     {
         float ppu = source != null ? source.pixelsPerUnit : 100f;
 
@@ -21,6 +24,19 @@ public static class GifSpriteLoader
             Sprite[] fromEmbed = DecodeGif(embeddedGifBytes, ppu);
             if (fromEmbed != null && fromEmbed.Length > 0)
                 return fromEmbed;
+        }
+
+        if (embeddedSpriteSheetFrames != null && embeddedSpriteSheetFrames.Length > 1)
+        {
+            var valid = new List<Sprite>(embeddedSpriteSheetFrames.Length);
+            for (int i = 0; i < embeddedSpriteSheetFrames.Length; i++)
+            {
+                if (embeddedSpriteSheetFrames[i] != null)
+                    valid.Add(embeddedSpriteSheetFrames[i]);
+            }
+
+            if (valid.Count > 1)
+                return valid.ToArray();
         }
 
 #if UNITY_EDITOR
@@ -101,7 +117,75 @@ public static class GifSpriteLoader
 #endif
     }
 
+    /// <summary>
+    /// 编辑器：若 Sprite 来自多切片图集，收集全部切片供运行时播放；否则清空。
+    /// </summary>
+    public static bool TryRefreshEmbeddedSpriteSheetFrames(
+        Sprite source,
+        ref Sprite[] embeddedSpriteSheetFrames)
+    {
 #if UNITY_EDITOR
+        if (source == null)
+        {
+            if (embeddedSpriteSheetFrames != null && embeddedSpriteSheetFrames.Length > 0)
+            {
+                embeddedSpriteSheetFrames = null;
+                return true;
+            }
+
+            return false;
+        }
+
+        string path = AssetDatabase.GetAssetPath(source);
+        if (string.IsNullOrEmpty(path))
+        {
+            if (embeddedSpriteSheetFrames != null && embeddedSpriteSheetFrames.Length > 0)
+            {
+                embeddedSpriteSheetFrames = null;
+                return true;
+            }
+
+            return false;
+        }
+
+        Sprite[] multi = LoadAllSpritesAtPath(path);
+        if (multi.Length <= 1)
+        {
+            if (embeddedSpriteSheetFrames != null && embeddedSpriteSheetFrames.Length > 0)
+            {
+                embeddedSpriteSheetFrames = null;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (SpriteArraysEqual(embeddedSpriteSheetFrames, multi))
+            return false;
+
+        embeddedSpriteSheetFrames = multi;
+        return true;
+#else
+        return false;
+#endif
+    }
+
+#if UNITY_EDITOR
+    private static bool SpriteArraysEqual(Sprite[] a, Sprite[] b)
+    {
+        if (a == null && b == null)
+            return true;
+        if (a == null || b == null || a.Length != b.Length)
+            return false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (a[i] != b[i])
+                return false;
+        }
+
+        return true;
+    }
+
     private static bool BytesEqual(byte[] a, byte[] b)
     {
         if (a == null || b == null || a.Length != b.Length)

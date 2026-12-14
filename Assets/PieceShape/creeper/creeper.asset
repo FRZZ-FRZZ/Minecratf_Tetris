@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: creeper
   m_EditorClassIdentifier: 
   libraryName: creeper
+  chineseDisplayName: 苦力怕
   libraryWeight: 0.01
   isSolidEntity: 1
   isCombustible: 0

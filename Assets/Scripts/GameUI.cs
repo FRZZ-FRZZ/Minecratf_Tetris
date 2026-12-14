@@ -4,6 +4,7 @@ using UnityEngine;
 /// 游戏 UI 总控：汇总底部文字与场景操控按钮，统一绑定 GameController。
 /// </summary>
 [AddComponentMenu("Tetris/Game UI")]
+[DefaultExecutionOrder(-200)]
 public class GameUI : MonoBehaviour
 {
     [Header("绑定")]
@@ -28,6 +29,10 @@ public class GameUI : MonoBehaviour
 
     public bool IsAchievementViewOpen => AchievementViewMode.IsOpen;
 
+    public bool IsVolumeSettingsOpen => VolumeSettingsMode.IsOpen;
+
+    public bool IsMoreSettingsOpen => MoreSettingsMode.IsOpen;
+
     public BottomText BottomText => bottomText;
 
     public GameController Controller => gameController;
@@ -36,12 +41,16 @@ public class GameUI : MonoBehaviour
     {
         Resolve();
         WireButtons();
+        VolumeSettingsCameraPan.EnsureInScene(pointerCamera != null ? pointerCamera : Camera.main);
+        MoreSettingsCameraPan.EnsureInScene(pointerCamera != null ? pointerCamera : Camera.main);
     }
 
     private void OnEnable()
     {
         SettingsMode.Changed += OnSettingsModeChanged;
         AchievementViewMode.Changed += OnAchievementViewModeChanged;
+        VolumeSettingsMode.Changed += OnVolumeSettingsModeChanged;
+        MoreSettingsMode.Changed += OnMoreSettingsModeChanged;
         LayoutEditMode.Changed += OnLayoutEditModeChanged;
     }
 
@@ -49,6 +58,8 @@ public class GameUI : MonoBehaviour
     {
         SettingsMode.Changed -= OnSettingsModeChanged;
         AchievementViewMode.Changed -= OnAchievementViewModeChanged;
+        VolumeSettingsMode.Changed -= OnVolumeSettingsModeChanged;
+        MoreSettingsMode.Changed -= OnMoreSettingsModeChanged;
         LayoutEditMode.Changed -= OnLayoutEditModeChanged;
     }
 
@@ -67,6 +78,20 @@ public class GameUI : MonoBehaviour
         CancelAllControlButtons();
     }
 
+    private void OnVolumeSettingsModeChanged(bool open)
+    {
+        CancelAllControlButtons();
+        if (!open)
+            CancelVolumeSettingsInteraction();
+    }
+
+    private void OnMoreSettingsModeChanged(bool open)
+    {
+        CancelAllControlButtons();
+        if (!open)
+            MoreSettingsToggleItem.CancelAllInteraction();
+    }
+
     private void OnLayoutEditModeChanged(bool editing)
     {
         CancelAllControlButtons();
@@ -75,7 +100,36 @@ public class GameUI : MonoBehaviour
     private void Update()
     {
         Camera cam = pointerCamera != null ? pointerCamera : Camera.main;
+
+        // 开屏未结束：挡住 Panel 下操控键，避免点穿遮挡层
+        if (SplashOpeningController.BlocksGameplay)
+        {
+            CancelAllControlButtons();
+            return;
+        }
+
         GameControlButton.ProcessPointerInput(cam);
+
+        if (MoreSettingsMode.IsOpen)
+        {
+            MoreSettingsToggleItem.ProcessPointerInput(cam);
+            return;
+        }
+
+        // 音量设置页关闭时不跑滑条/图标/数值输入逻辑
+        if (!VolumeSettingsMode.IsOpen)
+            return;
+
+        VolumeIconHoldAdjust.ProcessPointerInput(cam);
+        VolumeValueInput.ProcessPointerInput(cam);
+        VolumeSlider.ProcessPointerInput(cam);
+    }
+
+    private static void CancelVolumeSettingsInteraction()
+    {
+        VolumeIconHoldAdjust.CancelAllInteraction();
+        VolumeValueInput.CancelAllInteraction();
+        VolumeSlider.CancelAllInteraction();
     }
 
     public void ShowStartPrompt()
@@ -136,10 +190,14 @@ public class GameUI : MonoBehaviour
         if (controlButtons == null)
             return;
 
-        // 与 GameController.PollKeyboard 映射一致
+        // 与 GameController.PollKeyboard 映射一致；
+        // Oreui_interact（顺时针）在 Q/E 任一旋转键按下时都切贴图，点击仍只顺时针。
         SetActionKeyboardVisual(GameControlButton.ActionType.MoveLeft, Input.GetKey(KeyCode.A));
         SetActionKeyboardVisual(GameControlButton.ActionType.MoveRight, Input.GetKey(KeyCode.D));
-        SetActionKeyboardVisual(GameControlButton.ActionType.RotateClockwise, Input.GetKey(KeyCode.Q));
+        SetActionKeyboardVisual(
+            GameControlButton.ActionType.RotateClockwise,
+            Input.GetKey(KeyCode.Q) || Input.GetKey(KeyCode.E));
+        SetActionKeyboardVisual(GameControlButton.ActionType.RotateCounterClockwise, Input.GetKey(KeyCode.E));
         SetActionKeyboardVisual(GameControlButton.ActionType.SoftDrop, Input.GetKey(KeyCode.S));
         SetActionKeyboardVisual(GameControlButton.ActionType.HardDrop, Input.GetKey(KeyCode.Space));
     }

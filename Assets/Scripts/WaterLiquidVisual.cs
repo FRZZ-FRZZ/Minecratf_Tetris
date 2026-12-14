@@ -49,6 +49,10 @@ public static class WaterLiquidVisual
         {
             sr.transform.localPosition = cellLocalPosition;
             sr.sortingOrder = sortingOrder;
+            MaskedSpriteCellVisual.ReapplyContentTint(
+                sr,
+                waterEffect.UseGrayscaleTint,
+                tintColor);
             EnsureFillDriver(sr, cellSize, fill01, border, board, cellX, cellY);
             ApplyLiquidFillClip(sr, cellSize, fill01, border);
             return sr;

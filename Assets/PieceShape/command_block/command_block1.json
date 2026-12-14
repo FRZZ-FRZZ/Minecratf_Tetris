@@ -1,0 +1,27 @@
+{
+    "name": "command_block1",
+    "weight": 2,
+    "spritePath": "",
+    "lockSfxPaths": [],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 2,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+}

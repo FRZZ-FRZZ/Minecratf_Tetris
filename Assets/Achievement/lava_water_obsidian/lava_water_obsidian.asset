@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: lava_water_obsidian
+  m_EditorClassIdentifier: 
+  achievementId: lava_water_obsidian
+  title: "\u6C34\u706B\u4E0D\u5BB9"
+  description: "\u5CA9\u6D46\u9047\u6C34\u751F\u6210\u9ED1\u66DC\u77F3"
+  icon: {fileID: 21300000, guid: 980ea1f55b75f9943941cfe4ef1bc569, type: 3}
+  iconAnimFps: 10
+  hideWhenLocked: 0
+  embeddedGifBytes: 
+  embeddedSpriteSheetFrames: []
+  unlockCondition: {fileID: 11400000, guid: f2a3b4c5d6e7488890abcdef0b22c302, type: 2}

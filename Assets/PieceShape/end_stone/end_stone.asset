@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: end_stone
   m_EditorClassIdentifier: 
   libraryName: end_stone
+  chineseDisplayName: 末地石
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

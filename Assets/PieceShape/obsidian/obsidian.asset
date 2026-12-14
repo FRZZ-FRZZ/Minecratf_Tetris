@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: obsidian
   m_EditorClassIdentifier: 
   libraryName: obsidian
+  chineseDisplayName: 黑曜石
   libraryWeight: 0.5
   isSolidEntity: 1
   isCombustible: 0

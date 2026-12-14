@@ -11,6 +11,9 @@ public static class PieceEffectAssetMenu
     [MenuItem(Root + "玻璃", false, 100)]
     private static void CreateGlass() => Create<GlassPieceEffect>("GlassEffect");
 
+    [MenuItem(Root + "随机贴图", false, 100)]
+    private static void CreateRandomSprite() => Create<RandomSpritePieceEffect>("RandomSpriteEffect");
+
     [MenuItem(Root + "Dirt Special Effect", false, 101)]
     private static void CreateDirt() => Create<DirtSpecialEffect>("DirtSpecialEffect");
 
@@ -50,6 +53,18 @@ public static class PieceEffectAssetMenu
     [MenuItem(Root + "沙子", false, 112)]
     private static void CreateSand() => Create<SandSpecialEffect>("SandSpecialEffect");
 
+    [MenuItem(Root + "仙人掌", false, 112)]
+    private static void CreateCactus() => Create<CactusSpecialEffect>("CactusSpecialEffect");
+
+    [MenuItem(Root + "铁砧", false, 112)]
+    private static void CreateAnvil() => Create<AnvilSpecialEffect>("AnvilSpecialEffect");
+
+    [MenuItem(Root + "下界合金", false, 112)]
+    private static void CreateNetherite() => Create<NetheriteSpecialEffect>("NetheriteSpecialEffect");
+
+    [MenuItem(Root + "命令方块", false, 112)]
+    private static void CreateCommandBlock() => Create<CommandBlockSpecialEffect>("CommandBlockSpecialEffect");
+
     [MenuItem(Root + "脚手架", false, 112)]
     private static void CreateScaffolding() => Create<ScaffoldingSpecialEffect>("ScaffoldingSpecialEffect");
 
@@ -59,11 +74,23 @@ public static class PieceEffectAssetMenu
     [MenuItem(Root + "铜块", false, 114)]
     private static void CreateCopper() => Create<CopperSpecialEffect>("CopperSpecialEffect");
 
+    [MenuItem(Root + "海绵", false, 114)]
+    private static void CreateSponge() => Create<SpongeSpecialEffect>("SpongeSpecialEffect");
+
+    [MenuItem(Root + "海晶灯", false, 114)]
+    private static void CreateSeaLantern() => Create<SeaLanternSpecialEffect>("SeaLanternSpecialEffect");
+
+    [MenuItem(Root + "冰块", false, 114)]
+    private static void CreateIce() => Create<IceSpecialEffect>("IceSpecialEffect");
+
     [MenuItem(Root + "水", false, 115)]
     private static void CreateWater() => Create<WaterSpecialEffect>("WaterSpecialEffect");
 
     [MenuItem(Root + "熔岩", false, 116)]
     private static void CreateLava() => Create<LavaSpecialEffect>("LavaSpecialEffect");
+
+    [MenuItem(Root + "硫方怪", false, 117)]
+    private static void CreateSulfurMonster() => Create<SulfurMonsterSpecialEffect>("SulfurMonsterSpecialEffect");
 
     private static void Create<T>(string defaultName) where T : ScriptableObject
     {

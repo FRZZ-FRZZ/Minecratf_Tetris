@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -43,25 +44,39 @@ public class GameController : MonoBehaviour
     [SerializeField] private AudioClip[] gameOverSfxClips;
     [ChineseLabel("启用下落")]
     [SerializeField] private bool enableFalling = true;
+    [ChineseLabel("启用消行")]
+    [SerializeField] private bool enableLineClear = true;
+    [ChineseLabel("失焦时暂停模拟")]
+    [Tooltip("勾选：失焦/后台暂停逻辑。取消：开启 Application.runInBackground，失焦后继续跑模拟")]
+    [SerializeField] private bool pauseWhenUnfocused = true;
     [ChineseLabel("下落间隔")]
     [SerializeField] private float fallInterval = 0.5f;
     [ChineseLabel("软降间隔")]
     [SerializeField, Min(0.02f)] private float softDropInterval = 0.08f;
     [ChineseLabel("锁定闪白时长")]
     [SerializeField, Min(0f)] private float lockFlashDuration = 0.15f;
+    [ChineseLabel("锁定震动强度")]
+    [Tooltip("Android 1～255，越大越强。非 Android 走系统默认震动。")]
+    [SerializeField, Range(1, 255)] private int lockVibrateAmplitude = 96;
     [Header("出生")]
     [ChineseLabel("出生轴心列（从1起）")]
     [SerializeField, Min(1)] private int spawnPivotColumn = 6;
     [Header("显示")]
     [ChineseLabel("不限显示帧率")]
-    [SerializeField] private bool uncappedDisplayFrameRate;
+    [SerializeField] private bool uncappedDisplayFrameRate = true;
     [ChineseLabel("显示目标帧率(0=屏幕刷新)")]
     [SerializeField, Min(0)] private int displayTargetFrameRate;
     [Header("调试")]
+    [ChineseLabel("启用调试按键")]
+    [Tooltip("已由更多设置「启用调试按键」控制；此项不再生效。")]
+    [SerializeField] private bool enableDebugKeys;
     [ChineseLabel("启用调试日志")]
     [SerializeField] private bool enableDebugLog = false;
     [ChineseLabel("打印下落间隔")]
     [SerializeField] private bool logFallInterval = false;
+    [ChineseLabel("打印下落进程")]
+    [Tooltip("只需勾选本项即可在 Console 输出下落全流程（不必再勾「启用调试日志」）")]
+    [SerializeField] private bool logFallProcess = false;
     [ChineseLabel("打印下落旋转抽搐")]
     [SerializeField] private bool logFallRotateJitter = false;
     [ChineseLabel("根节点跳变阈值(格)")]
@@ -69,11 +84,45 @@ public class GameController : MonoBehaviour
     [ChineseLabel("输出上一秒帧率")]
     [SerializeField] private bool logLastSecondFps;
     [Header("测试")]
-    [ChineseLabel("启用Z键消除下方三行")]
+    [ChineseLabel("启用Z键自动清行")]
+    [Tooltip("按住 Z 满启动时间：开启/关闭自动清行；开启后按间隔自动消底行")]
     [SerializeField] private bool enableClearBottomThreeRowsTest;
+
+    [ChineseLabel("开关长按时间(秒)")]
+    [Tooltip("按住 Z 达到该时间后切换自动清行开/关")]
+    [SerializeField, Min(0.05f)] private float clearBottomRowsToggleHoldSeconds = 3f;
+
+    [ChineseLabel("自动清行间隔(秒)")]
+    [Tooltip("自动清行开启后，每隔该秒数消除一次")]
+    [SerializeField, Min(0.05f)] private float clearBottomRowsRepeatIntervalSeconds = 3f;
+
+    [ChineseLabel("每次清除行数")]
+    [SerializeField, Min(1)] private int clearBottomRowsCount = 4;
+
+    [Header("开屏")]
+    [ChineseLabel("启用开屏")]
+    [Tooltip("同场景开屏占位 + 预加载；关闭则直接进入等待开局")]
+    [SerializeField] private bool enableOpeningSplash = true;
+
+    [Header("调试成就")]
+    [ChineseLabel("启用成就测试解锁")]
+    [Tooltip("需同时勾选「启用调试按键」。按 0：解锁测试成就并弹出")]
+    [SerializeField] private bool enableAchievementTestUnlock;
+
+    [ChineseLabel("启用成就测试清除")]
+    [Tooltip("需同时勾选「启用调试按键」。按 9：清除成就表内全部已获得状态")]
+    [SerializeField] private bool enableAchievementTestClear;
+
+    [ChineseLabel("测试成就ID")]
+    [SerializeField] private string testAchievementId = "0";
+
+    [ChineseLabel("成就系统")]
+    [SerializeField] private AchievementSystem achievementSystem;
 
     private PieceShape _queuedNext;
     private int _shapeDrawPoolVersion = -1;
+    private bool _appliedRandomShapes;
+    private bool _appliedShapeLibrary;
 
     private PieceShape _activeShape;
     private PieceShape[] _orientations;
@@ -85,6 +134,7 @@ public class GameController : MonoBehaviour
     private bool _gameOver;
     private bool _busy;
     private bool _locking;
+    private bool _lockFromHardDrop;
     private bool _rotateAnimating;
     private int _horizontalHoldDx;
     private float _horizontalHoldTimer;
@@ -101,6 +151,10 @@ public class GameController : MonoBehaviour
     /// <summary>下落中旋转时，用当前本地坐标作起点，避免 Sync 拉回错位。</summary>
     private bool _fallRotateKeepLocals;
     private Transform _activeRoot;
+    private bool _autoClearBottomRowsActive;
+    private float _zToggleHoldElapsed;
+    private bool _zToggleHoldConsumed;
+    private float _autoClearBottomRowsTimer;
     private readonly List<SpriteRenderer> _activeCells = new List<SpriteRenderer>();
     private static Sprite _whiteFlashSprite;
     private float _lastFallTime = -1f;
@@ -110,12 +164,37 @@ public class GameController : MonoBehaviour
     private int _debugLastPivotY;
     private int _fpsFrameCount;
     private float _fpsWindowStart = -1f;
+    private bool _fallProcessDebugArmed;
+    private float _nextFallProcessHeartbeat;
+
+    private GameplayClock _gameplayClock;
+    private int _horizontalHoldTimerTicks;
+    private int _rotateHoldTimerTicks;
+
+    /// <summary>是否允许调试快捷键（如 Z 清行）。</summary>
+    public bool EnableDebugKeys => MoreSettingsStore.DebugKeys;
 
     /// <summary>上一完整统计窗口的帧率（仅 logLastSecondFps 开启时有意义）。</summary>
     public float LastSecondFps { get; private set; } = -1f;
 
     /// <summary>当前局内得分（与积分板同步）。</summary>
     public int CurrentScore => scoreBoard != null ? scoreBoard.Score : currentScore;
+
+    public TetrisBoard Board => board;
+
+    public PieceShapeLibrarySelector ShapeLibrarySelector => shapeLibrarySelector;
+
+    /// <summary>对局进行中（已开始且未结束）。</summary>
+    public bool IsMatchPlaying => _playing && !_gameOver && !_waitingToStart;
+
+    /// <summary>是否处于进行中的对局（已开始且未结束/未等待）。</summary>
+    public bool IsPlaying => _playing && !_gameOver && !_waitingToStart;
+
+    public AudioController Audio => audioController;
+
+    [Header("局内日志")]
+    [ChineseLabel("事件日志")]
+    [SerializeField] private MatchEventLogger matchEventLogger;
 
     private int PieceX => horizontalCoord != null ? horizontalCoord.LogicX : 0;
     private int PieceY => fallCoord != null ? fallCoord.LogicY : 0;
@@ -131,17 +210,22 @@ public class GameController : MonoBehaviour
 
     private void Awake()
     {
-        // 移动端 Application.targetFrameRate=-1 约等于 30FPS；显示帧率与流体模拟频率分离配置
-        GameDisplayLock.ApplyDisplayFrameRate(displayTargetFrameRate, uncappedDisplayFrameRate);
+        GameDisplayLock.ApplyDisplayFrameRate(displayTargetFrameRate, uncapped: uncappedDisplayFrameRate);
 
         ResolveReferences();
 
         EnsureShapeLibrariesReady();
         if (board != null && shapeLibrarySelector != null)
         {
-            board.BindWaterEffect(shapeLibrarySelector.FindWaterEffect());
+            WaterSpecialEffect waterEffect = shapeLibrarySelector.FindWaterEffect();
+            board.BindWaterEffect(waterEffect);
+            if (waterEffect != null)
+                FluidRuntime.GetOrCreate(board)?.BindEffect(waterEffect);
+
             LavaSpecialEffect lavaEffect = shapeLibrarySelector.FindLavaEffect();
             board.BindLavaEffect(lavaEffect);
+            if (lavaEffect != null)
+                FluidRuntime.GetOrCreate(board)?.BindEffect(lavaEffect);
             if (lavaEffect != null)
             {
                 LavaWaterReactionRuntime.GetOrCreate(board)?.BindEffect(lavaEffect);
@@ -154,6 +238,9 @@ public class GameController : MonoBehaviour
             }
         }
         PrepareQueuedNext();
+        BiomeWaterTintRuntime.EnsureOn(this);
+        if (enableOpeningSplash)
+            SplashOpeningController.EnsureOn(this);
     }
 
     private void Start()
@@ -170,6 +257,21 @@ public class GameController : MonoBehaviour
         }
 
         board.Initialize();
+        SyncLineClearEnabledToBoard();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        FluidBoardDebug.EnsureOnBoard(board);
+        FluidSimulationValidator.EnsureOnBoard(board);
+#endif
+        WeatherRuntime.EnsureInScene(board.Border)?.NotifyWaitingToStart();
+        try
+        {
+            RainWetMaterialRuntime.EnsureOnBoard(board);
+        }
+        catch (Exception e)
+        {
+            // 湿反光初始化失败不得中断后续：否则 EnsureActiveRoot / 开局状态走不到，移动插值也会异常
+            Debug.LogException(e, this);
+        }
         EnsureActiveRoot();
         EnterWaitingToStart();
     }
@@ -177,17 +279,46 @@ public class GameController : MonoBehaviour
 #if UNITY_EDITOR
     private void OnValidate()
     {
+        if (string.IsNullOrWhiteSpace(testAchievementId))
+            testAchievementId = "0";
+
+        if (board != null)
+            SyncLineClearEnabledToBoard();
         if (Application.isPlaying && scoreBoard != null)
             scoreBoard.SetScore(currentScore, notifyAchievements: false);
+        if (Application.isPlaying)
+            SyncFallProcessDebugFlags();
+
+        // 禁止在 OnValidate 里改 Application.runInBackground：
+        // 会触发全场景 OnApplicationPause 的 SendMessage 报错。
+        // 运行中改「失焦暂停」时只同步到时钟字段；runInBackground 由 Awake/运行时入口处理。
+        if (Application.isPlaying)
+        {
+            if (_gameplayClock == null)
+                _gameplayClock = GetComponent<GameplayClock>();
+            if (_gameplayClock != null)
+                _gameplayClock.SetPauseWhenUnfocused(pauseWhenUnfocused);
+        }
     }
 #endif
+
+    private bool HasSimClock => _gameplayClock != null && _gameplayClock.isActiveAndEnabled;
+
+    private bool IsSimDriving => HasSimClock && _gameplayClock.IsDriving;
 
     private void OnEnable()
     {
         ResolveReferences();
+        SyncLineClearEnabledToBoard();
         if (board != null)
             board.BoardChanged += OnBoardChanged;
         LayoutEditMode.Changed += OnLayoutEditModeChanged;
+        MoreSettingsStore.Changed += OnMoreSettingsChanged;
+        ShapeLibraryDrawStore.Changed += OnShapeLibraryDrawChanged;
+        _appliedRandomShapes = MoreSettingsStore.RandomShapes;
+        _appliedShapeLibrary = MoreSettingsStore.ShapeLibrary;
+
+        RegisterClockPhases();
     }
 
     private void OnDisable()
@@ -195,6 +326,102 @@ public class GameController : MonoBehaviour
         if (board != null)
             board.BoardChanged -= OnBoardChanged;
         LayoutEditMode.Changed -= OnLayoutEditModeChanged;
+        MoreSettingsStore.Changed -= OnMoreSettingsChanged;
+        ShapeLibraryDrawStore.Changed -= OnShapeLibraryDrawChanged;
+
+        if (_gameplayClock != null)
+        {
+            _gameplayClock.UnregisterPhase(GameplayClock.Phase.Input, OnInputPhaseTick);
+            _gameplayClock.UnregisterPhase(GameplayClock.Phase.ActivePiece, OnActivePiecePhaseTick);
+        }
+    }
+
+    private void OnMoreSettingsChanged()
+    {
+        ApplyFluidSystemSetting();
+        ApplyPieceSpecialEffectsSetting();
+        ApplyRandomShapesSetting();
+        ApplyShapeLibrarySetting();
+        RefreshNextPiecePreview();
+    }
+
+    private void OnShapeLibraryDrawChanged()
+    {
+        _queuedNext = null;
+        PrepareQueuedNext();
+        RefreshNextPiecePreview();
+
+        if (!IsMatchPlaying || shapeLibrarySelector == null)
+            return;
+
+        // 全部取消勾选：不结束对局；当前活动块继续，抽完后再无新块直到重新勾选
+        if (shapeLibrarySelector.AreAllShapeLibrariesDrawDisabled())
+            return;
+
+        // 重新有可抽形状且当前无活动块时补生成
+        if (_activeShape == null && !_locking && !_waitingToStart && !_gameOver && _playing)
+            SpawnNext();
+    }
+
+    /// <summary>形状库总开关变化时按新的可抽集合重抽下一块。</summary>
+    private void ApplyShapeLibrarySetting()
+    {
+        bool now = MoreSettingsStore.ShapeLibrary;
+        if (now == _appliedShapeLibrary)
+            return;
+
+        _appliedShapeLibrary = now;
+        _queuedNext = null;
+        PrepareQueuedNext();
+    }
+
+    private void ApplyFluidSystemSetting()
+    {
+        if (MoreSettingsStore.FluidSystem)
+        {
+            if (_queuedNext != null)
+                return;
+
+            PrepareQueuedNext();
+            return;
+        }
+
+        if (board != null)
+            board.ClearAllFluids();
+
+        if (_queuedNext != null && PieceShape.TryGetFluidPieceKind(_queuedNext, out _))
+            _queuedNext = null;
+
+        PrepareQueuedNext();
+
+        if (_activeShape != null && PieceShape.TryGetFluidPieceKind(_activeShape, out _))
+        {
+            ClearActiveVisuals();
+            _activeShape = null;
+            if (IsMatchPlaying && !_locking)
+                SpawnNext();
+        }
+    }
+
+    /// <summary>关闭方块特殊效果时：流体停在原地（不清除），并停掉进行中的流动动画。</summary>
+    private void ApplyPieceSpecialEffectsSetting()
+    {
+        if (MoreSettingsStore.PieceSpecialEffects || board == null)
+            return;
+
+        FluidRuntime.Find(board)?.InstantSettleAll();
+    }
+
+    /// <summary>随机形状开关变化时丢弃已按旧规则预抽的下一块，再按当前规则重抽。</summary>
+    private void ApplyRandomShapesSetting()
+    {
+        bool now = MoreSettingsStore.RandomShapes;
+        if (now == _appliedRandomShapes)
+            return;
+
+        _appliedRandomShapes = now;
+        _queuedNext = null;
+        PrepareQueuedNext();
     }
 
     private void OnLayoutEditModeChanged(bool editing)
@@ -204,7 +431,7 @@ public class GameController : MonoBehaviour
 
         ClearAllInputHolds();
         if (fallCoord != null)
-            fallCoord.ScheduleNext(fallInterval);
+            ScheduleNextFall(fallInterval);
     }
 
     private void OnBoardChanged(TetrisBoard changedBoard)
@@ -238,6 +465,13 @@ public class GameController : MonoBehaviour
         if (board != null)
             board.ResolveBorder(border);
 
+        if (matchEventLogger == null)
+        {
+            matchEventLogger = GetComponent<MatchEventLogger>();
+            if (matchEventLogger == null)
+                matchEventLogger = FindObjectOfType<MatchEventLogger>();
+        }
+
         if (rotateAnimator == null)
         {
             rotateAnimator = GetComponent<PieceRotateAnimator>();
@@ -267,7 +501,7 @@ public class GameController : MonoBehaviour
             Debug.LogWarning("[GameController] 未找到 PieceHorizontalCoordinator，请在场景中手动挂载。", this);
 
         if (fallCoord != null)
-            fallCoord.ResolveAnimator();
+            fallCoord.EnsureAnimator();
         else
             Debug.LogWarning("[GameController] 未找到 PieceFallCoordinator，请在场景中手动挂载。", this);
 
@@ -301,6 +535,41 @@ public class GameController : MonoBehaviour
 
         if (gameUI == null)
             gameUI = FindObjectOfType<GameUI>();
+
+        EnsureGameplayClock();
+    }
+
+    private void EnsureGameplayClock()
+    {
+        if (_gameplayClock == null)
+            _gameplayClock = GetComponent<GameplayClock>();
+        if (_gameplayClock == null)
+            _gameplayClock = FindObjectOfType<GameplayClock>();
+        if (_gameplayClock == null)
+            _gameplayClock = gameObject.AddComponent<GameplayClock>();
+
+        SyncPauseWhenUnfocusedToClock();
+        RegisterClockPhases();
+
+        if (GetComponent<BoardSimulationDriver>() == null)
+            gameObject.AddComponent<BoardSimulationDriver>();
+    }
+
+    private void RegisterClockPhases()
+    {
+        if (_gameplayClock == null)
+            return;
+
+        _gameplayClock.RegisterPhase(GameplayClock.Phase.Input, OnInputPhaseTick);
+        _gameplayClock.RegisterPhase(GameplayClock.Phase.ActivePiece, OnActivePiecePhaseTick);
+    }
+
+    private void SyncPauseWhenUnfocusedToClock()
+    {
+        // Unity 默认 runInBackground=false 时，失焦后根本不调 Update；仅关「失焦暂停」不够。
+        Application.runInBackground = !pauseWhenUnfocused;
+        if (_gameplayClock != null)
+            _gameplayClock.SetPauseWhenUnfocused(pauseWhenUnfocused);
     }
 
     private void Update()
@@ -308,8 +577,30 @@ public class GameController : MonoBehaviour
         TickFpsDebug();
         InvalidateQueuedNextIfDrawPoolChanged();
 
+        if (TryHandleEscapeForSettings())
+            return;
+
+        // 成就调试键：成就墙打开时也可用（便于按 9 后立刻看列表同步）
+        TickAchievementDebugKeys();
+
         if (SettingsMode.IsOpen || AchievementViewMode.IsOpen || LayoutEditMode.IsEditing)
             return;
+
+        TickZAutoClearBottomRowsTest();
+
+        // 有 GameplayClock 时只走模拟驱动；失焦暂停时不要回落到旧 Update 重力
+        if (HasSimClock)
+        {
+            SyncPauseWhenUnfocusedToClock();
+            if (!IsSimDriving)
+                return;
+
+            PollKeyboardToBuffer();
+            if (!_waitingToStart && !_gameOver && _playing)
+                HandleSoftDropHold();
+            TickFallProcessHeartbeat();
+            return;
+        }
 
         PollKeyboard();
 
@@ -322,11 +613,220 @@ public class GameController : MonoBehaviour
         TickHorizontalHold();
         TickRotateHold();
         HandleSoftDropHold();
+        TickFallProcessHeartbeat();
 
         if (_locking)
             return;
 
         TryGravity();
+    }
+
+    private void OnInputPhaseTick(long tick, float dt)
+    {
+        if (SettingsMode.IsOpen || AchievementViewMode.IsOpen || LayoutEditMode.IsEditing)
+            return;
+
+        GameplayInputBuffer input = _gameplayClock.Input;
+
+        if (_waitingToStart)
+        {
+            if (input.StartPressed)
+                InputStartGame();
+            return;
+        }
+
+        if (_gameOver)
+        {
+            if (input.RestartPressed)
+                InputRestart();
+            return;
+        }
+
+        if (!_playing || _locking)
+            return;
+
+        if (input.MoveLeftPressed)
+            TryHorizontalMove(-1);
+        if (input.MoveRightPressed)
+            TryHorizontalMove(1);
+        if (input.RotateCwPressed)
+            TryRotate(clockwise: true);
+        if (input.RotateCcwPressed)
+            TryRotate(clockwise: false);
+        if (input.HardDropPressed)
+            TryHardDrop();
+    }
+
+    private void OnActivePiecePhaseTick(long tick, float dt)
+    {
+        if (SettingsMode.IsOpen || AchievementViewMode.IsOpen || LayoutEditMode.IsEditing)
+            return;
+
+        if (_waitingToStart || _gameOver || !_playing || _activeShape == null)
+            return;
+
+        TickHorizontalHoldTicks();
+        TickRotateHoldTicks();
+        HandleSoftDropHold();
+
+        if (_locking)
+            return;
+
+        TryGravity();
+    }
+
+    /// <summary>
+    /// Esc：进入/退出设置（与设置按钮一致）。音量数字编辑中由 VolumeValueInput 消费 Esc。
+    /// </summary>
+    private bool TryHandleEscapeForSettings()
+    {
+        if (!Input.GetKeyDown(KeyCode.Escape))
+            return false;
+
+        // 正在改音量数字时，Esc 只取消编辑，不开关设置页
+        if (VolumeValueInput.IsAnyEditing)
+            return false;
+
+        if (LayoutEditMode.IsEditing)
+        {
+            LayoutEditMode.SetEditing(false);
+            return true;
+        }
+
+        if (MoreSettingsMode.IsOpen)
+        {
+            MoreSettingsMode.SetOpen(false);
+            if (!SettingsMode.IsOpen)
+                SettingsMode.SetOpen(true);
+            return true;
+        }
+
+        if (VolumeSettingsMode.IsOpen)
+        {
+            VolumeSettingsMode.SetOpen(false);
+            if (!SettingsMode.IsOpen)
+                SettingsMode.SetOpen(true);
+            return true;
+        }
+
+        if (AchievementViewMode.IsOpen)
+        {
+            SettingsMode.SetOpen(true);
+            return true;
+        }
+
+        SettingsMode.Toggle();
+        return true;
+    }
+
+    /// <summary>显示帧采样键盘 → 输入缓冲（SimTick Input 阶段消费）。</summary>
+    private void PollKeyboardToBuffer()
+    {
+        GameplayInputBuffer input = _gameplayClock.Input;
+
+        if (_waitingToStart)
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+                input.StartPressed = true;
+            if (gameUI != null)
+                gameUI.SyncKeyboardButtonVisuals();
+            return;
+        }
+
+        if (_gameOver)
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+                input.RestartPressed = true;
+            if (gameUI != null)
+                gameUI.SyncKeyboardButtonVisuals();
+            return;
+        }
+
+        if (!_playing)
+        {
+            if (gameUI != null)
+                gameUI.SyncKeyboardButtonVisuals();
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.A))
+        {
+            input.MoveLeftPressed = true;
+            _moveLeftHeld = true;
+            _horizontalHoldDx = -1;
+            _horizontalHoldTimer = 0f;
+            _horizontalHoldTimerTicks = 0;
+            _horizontalHoldRepeating = false;
+        }
+
+        if (Input.GetKeyUp(KeyCode.A))
+        {
+            _moveLeftHeld = false;
+            if (_horizontalHoldDx < 0)
+                ClearHorizontalHold();
+        }
+
+        if (Input.GetKeyDown(KeyCode.D))
+        {
+            input.MoveRightPressed = true;
+            _moveRightHeld = true;
+            _horizontalHoldDx = 1;
+            _horizontalHoldTimer = 0f;
+            _horizontalHoldTimerTicks = 0;
+            _horizontalHoldRepeating = false;
+        }
+
+        if (Input.GetKeyUp(KeyCode.D))
+        {
+            _moveRightHeld = false;
+            if (_horizontalHoldDx > 0)
+                ClearHorizontalHold();
+        }
+
+        if (Input.GetKeyDown(KeyCode.Q))
+        {
+            input.RotateCwPressed = true;
+            _rotateCwHeld = true;
+            _rotateHoldDir = 1;
+            _rotateHoldTimer = 0f;
+            _rotateHoldTimerTicks = 0;
+            _rotateHoldRepeating = false;
+        }
+
+        if (Input.GetKeyUp(KeyCode.Q))
+        {
+            _rotateCwHeld = false;
+            if (_rotateHoldDir > 0)
+                ClearRotateHold();
+        }
+
+        if (Input.GetKeyDown(KeyCode.E))
+        {
+            input.RotateCcwPressed = true;
+            _rotateCcwHeld = true;
+            _rotateHoldDir = -1;
+            _rotateHoldTimer = 0f;
+            _rotateHoldTimerTicks = 0;
+            _rotateHoldRepeating = false;
+        }
+
+        if (Input.GetKeyUp(KeyCode.E))
+        {
+            _rotateCcwHeld = false;
+            if (_rotateHoldDir < 0)
+                ClearRotateHold();
+        }
+
+        if (Input.GetKeyDown(KeyCode.S))
+            InputSoftDropPressed();
+        if (Input.GetKeyUp(KeyCode.S))
+            InputSoftDropReleased();
+
+        if (Input.GetKeyDown(KeyCode.Space))
+            input.HardDropPressed = true;
+
+        if (gameUI != null)
+            gameUI.SyncKeyboardButtonVisuals();
     }
 
     private void TickFpsDebug()
@@ -405,19 +905,118 @@ public class GameController : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Space))
             InputHardDrop();
 
-        if (enableClearBottomThreeRowsTest && Input.GetKeyDown(KeyCode.Z))
-            TryClearBottomThreeRowsTest();
-
         if (gameUI != null)
             gameUI.SyncKeyboardButtonVisuals();
     }
 
-    private void TryClearBottomThreeRowsTest()
+    /// <summary>
+    /// 成就调试：0 解锁测试成就并弹出；9 清除成就表已获得状态。
+    /// 需「启用调试按键」+ 对应成就调试开关。
+    /// </summary>
+    private void TickAchievementDebugKeys()
     {
+        if (!EnableDebugKeys)
+            return;
+        if (!enableAchievementTestUnlock && !enableAchievementTestClear)
+            return;
+
+        AchievementSystem system = ResolveAchievementSystem();
+        if (system == null)
+            return;
+
+        if (enableAchievementTestUnlock &&
+            (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
+        {
+            system.TryUnlock(testAchievementId);
+        }
+
+        if (enableAchievementTestClear &&
+            (Input.GetKeyDown(KeyCode.Alpha9) || Input.GetKeyDown(KeyCode.Keypad9)))
+        {
+            int cleared = system.ClearAllUnlockStates();
+            if (cleared <= 0 && enableDebugLog)
+                Debug.Log("[GameController] 成就表内没有已获得的成就。", this);
+        }
+    }
+
+    private AchievementSystem ResolveAchievementSystem()
+    {
+        if (achievementSystem == null)
+            achievementSystem = AchievementSystem.Instance;
+        if (achievementSystem == null)
+            achievementSystem = FindObjectOfType<AchievementSystem>();
+        return achievementSystem;
+    }
+
+    /// <summary>
+    /// Z 长按开关自动清行：按住满开关时间后切换开/关；
+    /// 开启后不按住也会按间隔消底行，再长按同样时间关闭。
+    /// </summary>
+    private void TickZAutoClearBottomRowsTest()
+    {
+        if (!EnableDebugKeys || !enableClearBottomThreeRowsTest)
+        {
+            ResetZAutoClearBottomRowsTest();
+            return;
+        }
+
+        float dt = Time.unscaledDeltaTime;
+        float toggleHold = Mathf.Max(0.05f, clearBottomRowsToggleHoldSeconds);
+        float interval = Mathf.Max(0.05f, clearBottomRowsRepeatIntervalSeconds);
+
+        if (Input.GetKey(KeyCode.Z))
+        {
+            if (!_zToggleHoldConsumed)
+            {
+                _zToggleHoldElapsed += dt;
+                if (_zToggleHoldElapsed >= toggleHold)
+                {
+                    SetAutoClearBottomRowsActive(!_autoClearBottomRowsActive);
+                    _zToggleHoldConsumed = true;
+                    _zToggleHoldElapsed = 0f;
+                }
+            }
+        }
+        else
+        {
+            _zToggleHoldElapsed = 0f;
+            _zToggleHoldConsumed = false;
+        }
+
+        if (!_autoClearBottomRowsActive)
+            return;
+
+        _autoClearBottomRowsTimer += dt;
+        if (_autoClearBottomRowsTimer < interval)
+            return;
+
+        _autoClearBottomRowsTimer = 0f;
+        TryClearBottomRowsTest();
+    }
+
+    private void SetAutoClearBottomRowsActive(bool active)
+    {
+        _autoClearBottomRowsActive = active;
+        _autoClearBottomRowsTimer = 0f;
+        if (active)
+            TryClearBottomRowsTest();
+    }
+
+    private void ResetZAutoClearBottomRowsTest()
+    {
+        _autoClearBottomRowsActive = false;
+        _zToggleHoldElapsed = 0f;
+        _zToggleHoldConsumed = false;
+        _autoClearBottomRowsTimer = 0f;
+    }
+
+    private void TryClearBottomRowsTest()
+    {
+        // 测试清行不依赖「启用消行」：该开关只控制满行自动消除
         if (board == null || _locking)
             return;
 
-        board.ClearBottomRows(3);
+        board.ClearBottomRows(Mathf.Max(1, clearBottomRowsCount));
         InstantSettleAllFallingCells();
     }
 
@@ -425,11 +1024,29 @@ public class GameController : MonoBehaviour
 
     public void InputStartGame()
     {
+        if (SplashOpeningController.BlocksGameplay)
+            return;
         if (!_waitingToStart)
             return;
         if (gameUI != null && !gameUI.CanAcceptAction)
             return;
         BeginPlay();
+    }
+
+    /// <summary>开屏预加载：收集本组件相关音效。</summary>
+    public void CollectWarmupClips(List<AudioClip> dst)
+    {
+        if (dst == null)
+            return;
+
+        if (gameOverSfxClips == null)
+            return;
+
+        for (int i = 0; i < gameOverSfxClips.Length; i++)
+        {
+            if (gameOverSfxClips[i] != null)
+                dst.Add(gameOverSfxClips[i]);
+        }
     }
 
     public void InputMoveLeftPressed()
@@ -440,6 +1057,7 @@ public class GameController : MonoBehaviour
         _moveLeftHeld = true;
         _horizontalHoldDx = -1;
         _horizontalHoldTimer = 0f;
+        _horizontalHoldTimerTicks = 0;
         _horizontalHoldRepeating = false;
         TryHorizontalMove(-1);
     }
@@ -459,6 +1077,7 @@ public class GameController : MonoBehaviour
         _moveRightHeld = true;
         _horizontalHoldDx = 1;
         _horizontalHoldTimer = 0f;
+        _horizontalHoldTimerTicks = 0;
         _horizontalHoldRepeating = false;
         TryHorizontalMove(1);
     }
@@ -478,6 +1097,7 @@ public class GameController : MonoBehaviour
         _rotateCwHeld = true;
         _rotateHoldDir = 1;
         _rotateHoldTimer = 0f;
+        _rotateHoldTimerTicks = 0;
         _rotateHoldRepeating = false;
         TryRotate(clockwise: true);
     }
@@ -497,6 +1117,7 @@ public class GameController : MonoBehaviour
         _rotateCcwHeld = true;
         _rotateHoldDir = -1;
         _rotateHoldTimer = 0f;
+        _rotateHoldTimerTicks = 0;
         _rotateHoldRepeating = false;
         TryRotate(clockwise: false);
     }
@@ -513,6 +1134,10 @@ public class GameController : MonoBehaviour
         if (_waitingToStart || _gameOver || !_playing)
             return;
         _softDropHeldInput = true;
+        // 左右/旋转都是按下立刻生效；软降若只等时钟 tick，手机低帧/轻点会完全没反应。
+        HandleSoftDropHold();
+        if (!_locking && _activeShape != null)
+            TryGravity();
     }
 
     public void InputSoftDropReleased()
@@ -556,6 +1181,27 @@ public class GameController : MonoBehaviour
         RestartGame();
     }
 
+    /// <summary>
+    /// 设置页「重新开始」：进行中则立刻结算本局（记分/结束对局日志），再清盘回到等待开局。
+    /// </summary>
+    public void InputSettleAndRestart()
+    {
+        if (LayoutEditMode.IsEditing)
+            return;
+
+        if (_playing && !_gameOver && !_waitingToStart)
+            SettleMatchInternal("Restart from settings.", playFailFeedback: false);
+
+        if (MoreSettingsMode.IsOpen)
+            MoreSettingsMode.SetOpen(false);
+        if (VolumeSettingsMode.IsOpen)
+            VolumeSettingsMode.SetOpen(false);
+        if (SettingsMode.IsOpen)
+            SettingsMode.SetOpen(false);
+
+        RestartGame();
+    }
+
     /// <summary>软降：按下立刻按软降间隔下落；松开恢复正常间隔。</summary>
     private void HandleSoftDropHold()
     {
@@ -563,9 +1209,9 @@ public class GameController : MonoBehaviour
         if (fallCoord != null)
         {
             if (softDrop && !_softDropHeld)
-                fallCoord.ScheduleNext(0f);
+                ScheduleNextFall(0f);
             else if (_softDropHeld && !softDrop)
-                fallCoord.ScheduleNext(fallInterval);
+                ScheduleNextFall(fallInterval);
         }
 
         _softDropHeld = softDrop;
@@ -577,6 +1223,8 @@ public class GameController : MonoBehaviour
         if (fallCoord == null)
             return;
 
+        SyncFallProcessDebugFlags();
+
         bool softDrop = _softDropHeldInput;
         if (!softDrop && !enableFalling)
             return;
@@ -587,45 +1235,147 @@ public class GameController : MonoBehaviour
         if (FallAnimating)
             return;
 
-        if (!fallCoord.IsDue)
+        if (!IsFallDue())
             return;
 
         float interval = softDrop ? softDropInterval : fallInterval;
         if (interval < 0f)
+        {
+            LogFallProcess($"TryGravity 跳过：interval<0 ({interval})");
             return;
+        }
+
+        float visualDuration = fallCoord.Animator != null
+            ? fallCoord.Animator.FallDuration
+            : 0.08f;
+        // 软降间隔更短时，滑动不超过间隔，避免格与格重叠拖影
+        visualDuration = Mathf.Min(visualDuration, Mathf.Max(0.01f, interval));
+        int fromLogicY = PieceY;
+        float fromVisualY = GridY;
+        bool hasAnimator = fallCoord.Animator != null;
+
+        LogFallProcess(
+            $"TryGravity 开降 soft={softDrop} interval={interval:F3}s visualDur={visualDuration:F3}s " +
+            $"logicY={fromLogicY} visualY={fromVisualY:F3} hasAnimator={hasAnimator} " +
+            $"simDriving={IsSimDriving} tick={(_gameplayClock != null ? _gameplayClock.CurrentTick : -1)}");
 
         if (!fallCoord.TryFallOne(
                 ny => board != null && _activeShape != null && board.Fits(_activeShape, PieceX, ny),
                 onVisualChanged: ApplyVisual,
                 onStepStarted: () =>
                 {
+                    LogFallProcess(
+                        $"StepStarted logicY={PieceY} visualY={GridY:F3} animating={FallAnimating}");
                     BreakGlassAlongFallAt(PieceX, PieceY - 1);
                     ApplyFallingWaterExtinguish();
                     RefreshBusy();
-                    fallCoord.ScheduleNext(Mathf.Max(0f, interval));
+                    ScheduleNextFall(Mathf.Max(0f, interval));
                     LogFallInterval();
-                    if (_rotateHoldDir == 0 && ShouldActiveSlimeInstantLock())
-                        LockAndSpawnNext();
                 },
                 onStepCompleted: () =>
                 {
+                    LogFallProcess(
+                        $"StepCompleted logicY={PieceY} visualY={GridY:F3} animating={FallAnimating}");
                     if (!_rotateAnimating)
                         _fallRotateKeepLocals = false;
                     ApplyActiveCellSortingOrders(PieceX, PieceY);
                     RefreshBusy();
-                    if (_rotateHoldDir == 0 && ShouldActiveSlimeInstantLock())
+                    if (_rotateHoldDir == 0 && ShouldActiveInstantLock())
+                    {
+                        LogFallProcess("StepCompleted → InstantLock");
                         LockAndSpawnNext();
-                }))
+                    }
+                },
+                visualDuration: visualDuration))
         {
+            LogFallProcess(
+                $"TryFallOne 失败(触底或无法下落) logicY={PieceY} visualY={GridY:F3} → 尝试锁定");
             if (_rotateHoldDir == 0)
                 LockAndSpawnNext();
+        }
+        else
+        {
+            LogFallProcess(
+                $"TryFallOne 已接受 fromLogic={fromLogicY}→{PieceY} fromVisual={fromVisualY:F3} " +
+                $"nowVisual={GridY:F3} animating={FallAnimating} animatorPlaying={(fallCoord.Animator != null && fallCoord.Animator.IsPlaying)}");
         }
     }
 
     private void ScheduleNextFall(float interval)
     {
-        if (fallCoord != null)
+        if (fallCoord == null)
+            return;
+
+        if (IsSimDriving)
+        {
+            int delayTicks = _gameplayClock.SecondsToTicks(interval);
+            long due = _gameplayClock.CurrentTick + Mathf.Max(0, delayTicks);
+            fallCoord.ScheduleAfterTicks(_gameplayClock.CurrentTick, delayTicks);
+            LogFallProcess(
+                $"ScheduleNextFall ticks interval={interval:F3}s delayTicks={delayTicks} " +
+                $"nowTick={_gameplayClock.CurrentTick} dueTick={due}");
+        }
+        else
+        {
             fallCoord.ScheduleNext(interval);
+            LogFallProcess($"ScheduleNextFall time interval={interval:F3}s dueAt={Time.time + Mathf.Max(0f, interval):F3}");
+        }
+    }
+
+    private void SyncFallProcessDebugFlags()
+    {
+        bool on = logFallProcess;
+        if (fallCoord != null)
+            fallCoord.DebugLogFallProcess = on;
+
+        if (on && !_fallProcessDebugArmed)
+        {
+            _fallProcessDebugArmed = true;
+            _nextFallProcessHeartbeat = Time.unscaledTime;
+            Debug.Log(
+                "[下落进程] 已开启。之后每次开降/插值/排程都会输出。" +
+                $" fallCoord={(fallCoord != null)} animator={(fallCoord != null && fallCoord.Animator != null)} " +
+                $"simDriving={IsSimDriving} playing={_playing}",
+                this);
+        }
+        else if (!on)
+        {
+            _fallProcessDebugArmed = false;
+        }
+    }
+
+    private void LogFallProcess(string message)
+    {
+        if (!logFallProcess)
+            return;
+        Debug.Log($"[下落进程] {message}", this);
+    }
+
+    private void TickFallProcessHeartbeat()
+    {
+        if (!logFallProcess || !_playing || _activeShape == null || fallCoord == null)
+            return;
+
+        SyncFallProcessDebugFlags();
+        if (Time.unscaledTime < _nextFallProcessHeartbeat)
+            return;
+
+        _nextFallProcessHeartbeat = Time.unscaledTime + 1f;
+        bool due = IsFallDue();
+        LogFallProcess(
+            $"心跳 logicY={PieceY} visualY={GridY:F3} animating={FallAnimating} " +
+            $"animatorPlaying={(fallCoord.Animator != null && fallCoord.Animator.IsPlaying)} " +
+            $"due={due} soft={_softDropHeldInput} locking={_locking} enableFalling={enableFalling}");
+    }
+
+    private bool IsFallDue()
+    {
+        if (fallCoord == null)
+            return false;
+
+        return IsSimDriving
+            ? fallCoord.IsDueAtTick(_gameplayClock.CurrentTick)
+            : fallCoord.IsDue;
     }
 
     private void LogFallInterval()
@@ -685,10 +1435,56 @@ public class GameController : MonoBehaviour
         TryHorizontalMove(_horizontalHoldDx);
     }
 
+    private void TickHorizontalHoldTicks()
+    {
+        if (_locking || _activeShape == null)
+        {
+            ClearHorizontalHold();
+            return;
+        }
+
+        if (_horizontalHoldDx < 0 && !_moveLeftHeld)
+            ClearHorizontalHold();
+        else if (_horizontalHoldDx > 0 && !_moveRightHeld)
+            ClearHorizontalHold();
+
+        if (_horizontalHoldDx == 0)
+            return;
+
+        _horizontalHoldTimerTicks++;
+
+        float das = horizontalCoord != null && horizontalCoord.Animator != null
+            ? horizontalCoord.Animator.DasDelay
+            : 0.15f;
+        float arr = horizontalCoord != null && horizontalCoord.Animator != null
+            ? horizontalCoord.Animator.ArrInterval
+            : 0.15f;
+
+        int dasTicks = _gameplayClock.SecondsToTicks(das);
+        int arrTicks = _gameplayClock.SecondsToTicks(arr);
+
+        if (!_horizontalHoldRepeating)
+        {
+            if (_horizontalHoldTimerTicks < dasTicks)
+                return;
+            _horizontalHoldRepeating = true;
+            _horizontalHoldTimerTicks = 0;
+            TryHorizontalMove(_horizontalHoldDx);
+            return;
+        }
+
+        if (_horizontalHoldTimerTicks < arrTicks)
+            return;
+
+        _horizontalHoldTimerTicks = 0;
+        TryHorizontalMove(_horizontalHoldDx);
+    }
+
     private void ClearHorizontalHold()
     {
         _horizontalHoldDx = 0;
         _horizontalHoldTimer = 0f;
+        _horizontalHoldTimerTicks = 0;
         _horizontalHoldRepeating = false;
         if (horizontalCoord != null)
             horizontalCoord.ReleaseHold();
@@ -749,11 +1545,56 @@ public class GameController : MonoBehaviour
         TryRotate(clockwise: _rotateHoldDir > 0);
     }
 
+    private void TickRotateHoldTicks()
+    {
+        if (_locking || _activeShape == null)
+        {
+            ClearRotateHold();
+            return;
+        }
+
+        if (_rotateHoldDir > 0 && !_rotateCwHeld)
+            ClearRotateHold();
+        else if (_rotateHoldDir < 0 && !_rotateCcwHeld)
+            ClearRotateHold();
+
+        if (_rotateHoldDir == 0)
+            return;
+
+        if (_rotateAnimating)
+            return;
+
+        _rotateHoldTimerTicks++;
+
+        float das = rotateAnimator != null ? rotateAnimator.DasDelay : 0.15f;
+        float arr = rotateAnimator != null ? rotateAnimator.ArrInterval : 0.75f;
+
+        int dasTicks = _gameplayClock.SecondsToTicks(das);
+        int arrTicks = _gameplayClock.SecondsToTicks(arr);
+
+        if (!_rotateHoldRepeating)
+        {
+            if (_rotateHoldTimerTicks < dasTicks)
+                return;
+            _rotateHoldRepeating = true;
+            _rotateHoldTimerTicks = 0;
+            TryRotate(clockwise: _rotateHoldDir > 0);
+            return;
+        }
+
+        if (_rotateHoldTimerTicks < arrTicks)
+            return;
+
+        _rotateHoldTimerTicks = 0;
+        TryRotate(clockwise: _rotateHoldDir > 0);
+    }
+
     private void ClearRotateHold(bool settleLock = true)
     {
         bool wasHolding = _rotateHoldDir != 0;
         _rotateHoldDir = 0;
         _rotateHoldTimer = 0f;
+        _rotateHoldTimerTicks = 0;
         _rotateHoldRepeating = false;
 
         // 松手后再结算长按期间积压的锁定
@@ -812,6 +1653,13 @@ public class GameController : MonoBehaviour
                 any = true;
             }
 
+            AnvilRuntime anvil = AnvilRuntime.Find(board);
+            if (anvil != null && anvil.IsFalling)
+            {
+                anvil.InstantSettleAll();
+                any = true;
+            }
+
             if (!any)
                 break;
         }
@@ -827,12 +1675,13 @@ public class GameController : MonoBehaviour
         EnsureActiveRoot();
         int fitY = fallCoord != null ? fallCoord.FitY : PieceY;
 
-        return horizontalCoord.TryMove(
+        bool moved = horizontalCoord.TryMove(
             dx,
             nx => board.Fits(_activeShape, nx, fitY),
             onVisualChanged: ApplyVisual,
             onBusyChanged: RefreshBusy)
             && ApplyFallingWaterExtinguish();
+        return moved;
     }
 
     private bool BeginMove(int dx, int dy)
@@ -846,6 +1695,11 @@ public class GameController : MonoBehaviour
             return false;
 
         EnsureActiveRoot();
+        float stepDuration = _softDropHeldInput ? softDropInterval : fallInterval;
+        float visualDuration = fallCoord.Animator != null
+            ? fallCoord.Animator.FallDuration
+            : 0.08f;
+        visualDuration = Mathf.Min(visualDuration, Mathf.Max(0.01f, stepDuration));
         return fallCoord.TryFallOne(
             ny => board.Fits(_activeShape, PieceX, ny),
             onVisualChanged: ApplyVisual,
@@ -861,7 +1715,8 @@ public class GameController : MonoBehaviour
                     _fallRotateKeepLocals = false;
                 ApplyActiveCellSortingOrders(PieceX, PieceY);
                 RefreshBusy();
-            });
+            },
+            visualDuration: visualDuration);
     }
 
     private void BeginRotate(bool clockwise)
@@ -869,6 +1724,10 @@ public class GameController : MonoBehaviour
         if (_locking || _rotateAnimating)
             return;
         if (_activeShape == null || board == null || board.Border == null)
+            return;
+
+        if (MoreSettingsStore.PieceSpecialEffects &&
+            CactusSpecialEffect.IsCactusShape(_activeShape))
             return;
 
         PieceShape targetShape = GetTargetOrientationShape(clockwise, out int targetIndex);
@@ -906,6 +1765,7 @@ public class GameController : MonoBehaviour
 
         // 指令当下完成逻辑旋转；不打断水平/下落动画
         CommitRotateLogic(rotated, targetIndex, kickX, kickY);
+        AchievementSystem.Instance?.NotifyPieceRotated();
         EvaluateLockAfterRotate();
         if (_locking || _activeShape == null)
             return;
@@ -1133,6 +1993,8 @@ public class GameController : MonoBehaviour
         _orientationIndex = 0;
         _activeShape = _orientations[0].Clone();
         CopyShapeMeta(source, _activeShape);
+        CactusSpecialEffect.EnsureSandFoot(_orientations[0]);
+        CactusSpecialEffect.EnsureSandFoot(_activeShape);
     }
 
     private static void CopyShapeMeta(PieceShape from, PieceShape to)
@@ -1147,6 +2009,7 @@ public class GameController : MonoBehaviour
         to.isObsidian = from.isObsidian;
         to.topExposedSprite = from.topExposedSprite;
         to.stampedSprite = from.stampedSprite;
+        to.randomSpriteLocked = from.randomSpriteLocked;
         to.animatedFrames = from.animatedFrames;
         to.animatedFps = from.animatedFps;
         to.animatedMaskSprite = from.animatedMaskSprite;
@@ -1168,6 +2031,9 @@ public class GameController : MonoBehaviour
             to.lockSfxPaths = System.Array.Empty<string>();
         }
 
+        // 不覆盖 pivot：朝向归一化 / 旋转后轴心已按几何算好，写回 source 的 pivot 会导致旋转后错位
+        to.sandFootStamped = from.sandFootStamped;
+        to.sandFootLocalY = from.sandFootLocalY == null ? null : (int[])from.sandFootLocalY.Clone();
         to.lockSfxPath = "";
     }
 
@@ -1193,10 +2059,10 @@ public class GameController : MonoBehaviour
             }
         }
 
+        CopyShapeMeta(shape, normalized);
         normalized.pivotX = shape.pivotX - minX;
         normalized.pivotY = shape.pivotY - minY;
         normalized.ClampPivot();
-        CopyShapeMeta(shape, normalized);
         return normalized;
     }
 
@@ -1406,8 +2272,35 @@ public class GameController : MonoBehaviour
         if (_locking || _activeShape == null || board == null || board.Border == null)
             return;
 
+        if (shapeLibrarySelector != null &&
+            shapeLibrarySelector.AreAllShapeLibrariesDrawDisabled())
+        {
+            AchievementSystem.Instance?.NotifyHardDropWithAllShapeLibrariesDisabled();
+        }
+
         // 逐格下落并碎玻璃：碎裂后继续落到新落点，避免锁在碎裂前的高度
         int targetY = ComputeHardDropTargetY(PieceY);
+        matchEventLogger?.LogHardDrop(PieceY, targetY);
+
+        if (!HasAnyOccupiedCell(_activeShape))
+        {
+            if (rotateAnimator != null)
+                rotateAnimator.Stop();
+            StopMoveAnimators();
+            if (horizontalCoord != null)
+                horizontalCoord.StopAndSnap();
+            if (fallCoord != null)
+                fallCoord.Stop();
+            ClearActiveVisuals();
+            _activeShape = null;
+            _busy = false;
+            _rotateAnimating = false;
+            ClearAllInputHolds();
+            SpawnNext();
+            return;
+        }
+
+        SyncActiveOrientationCellsFromShape();
 
         if (horizontalCoord != null)
             horizontalCoord.StopAndSnap();
@@ -1423,6 +2316,7 @@ public class GameController : MonoBehaviour
         EnsureActiveRoot();
         SnapActiveRoot();
         RefreshActiveVisuals();
+        _lockFromHardDrop = true;
         LockAndSpawnNext();
     }
 
@@ -1468,6 +2362,8 @@ public class GameController : MonoBehaviour
             {
                 if (board.ShouldSlimeInstantLock(shape, originX, y))
                     break;
+                if (board.ShouldDevourInstantLock(shape, originX, y))
+                    break;
                 if (!board.Fits(shape, originX, y - 1))
                     break;
 
@@ -1484,10 +2380,109 @@ public class GameController : MonoBehaviour
         return y;
     }
 
+    private bool ShouldActiveInstantLock() =>
+        ShouldActiveSlimeInstantLock() || ShouldActiveDevourInstantLock();
+
     private bool ShouldActiveSlimeInstantLock() =>
         board != null &&
         _activeShape != null &&
         board.ShouldSlimeInstantLock(_activeShape, PieceX, PieceY);
+
+    private bool ShouldActiveDevourInstantLock() =>
+        board != null &&
+        _activeShape != null &&
+        board.ShouldDevourInstantLock(_activeShape, PieceX, PieceY);
+
+    /// <summary>
+    /// 仙人掌锁定前：左右贴到非仙人掌方块则清除仙人掌，保留底部沙子格。
+    /// 下落过程中不刺除（可贴墙/贴块滑落）。若整块被清光则立刻出下一块。
+    /// </summary>
+    private bool TryPrickActiveCactus()
+    {
+        if (!MoreSettingsStore.PieceSpecialEffects ||
+            board == null ||
+            _activeShape == null ||
+            _locking ||
+            !_playing ||
+            _gameOver)
+            return false;
+
+        if (!CactusSpecialEffect.IsCactusShape(_activeShape))
+            return false;
+
+        if (!board.CactusTouchesLateralSolid(_activeShape, PieceX, PieceY))
+            return false;
+
+        StripCactusCells(_activeShape);
+        SyncActiveOrientationCellsFromShape();
+        RefreshActiveVisuals(snapRoot: true);
+
+        if (HasAnyOccupiedCell(_activeShape))
+            return false;
+
+        if (rotateAnimator != null)
+            rotateAnimator.Stop();
+        StopMoveAnimators();
+        if (horizontalCoord != null)
+            horizontalCoord.StopAndSnap();
+        if (fallCoord != null)
+            fallCoord.Stop();
+
+        ClearActiveVisuals();
+        _activeShape = null;
+        _busy = false;
+        _rotateAnimating = false;
+        ClearAllInputHolds();
+        SpawnNext();
+        return true;
+    }
+
+    private static void StripCactusCells(PieceShape shape)
+    {
+        if (shape == null)
+            return;
+
+        shape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (shape.GetCell(lx, ly))
+                    shape.SetCell(lx, ly, false);
+            }
+        }
+    }
+
+    private static bool HasAnyOccupiedCell(PieceShape shape)
+    {
+        if (shape == null)
+            return false;
+        shape.EnsureCells();
+        for (int i = 0; i < PieceShape.CellCount; i++)
+        {
+            if (shape.cells != null && shape.cells[i])
+                return true;
+        }
+
+        return CactusSpecialEffect.HasSandFoot(shape);
+    }
+
+    private void SyncActiveOrientationCellsFromShape()
+    {
+        if (_activeShape == null ||
+            _orientations == null ||
+            _orientationIndex < 0 ||
+            _orientationIndex >= _orientations.Length ||
+            _orientations[_orientationIndex] == null)
+            return;
+
+        _activeShape.EnsureCells();
+        _orientations[_orientationIndex].EnsureCells();
+        System.Array.Copy(
+            _activeShape.cells,
+            _orientations[_orientationIndex].cells,
+            PieceShape.CellCount);
+    }
 
     private bool ApplyFallingWaterExtinguish()
     {
@@ -1595,6 +2590,9 @@ public class GameController : MonoBehaviour
         if (_activeShape == null || _locking)
             return;
 
+        if (TryPrickActiveCactus())
+            return;
+
         _locking = true;
         _busy = true;
         _rotateAnimating = false;
@@ -1614,6 +2612,7 @@ public class GameController : MonoBehaviour
         SnapActiveRoot();
         if (lockCameraImpulse != null)
             lockCameraImpulse.Play();
+        MobileHaptics.Pulse(lockVibrateAmplitude);
 
         StartCoroutine(LockFlashThenCommit());
     }
@@ -1634,6 +2633,24 @@ public class GameController : MonoBehaviour
 
         // 锁定前：打碎玻璃并落到稳定高度（整块）
         lockedY = SettlePieceThroughGlass(lockedShape, lockedX, lockedY, breakNeighbors: true);
+        if (!HasAnyOccupiedCell(lockedShape))
+        {
+            foreach (var o in overlays)
+            {
+                if (o != null)
+                    Destroy(o.gameObject);
+            }
+            ClearActiveVisuals();
+            _activeShape = null;
+            _locking = false;
+            _busy = false;
+            _lockFromHardDrop = false;
+            ClearAllInputHolds();
+            SpawnNext();
+            yield break;
+        }
+
+        SyncActiveOrientationCellsFromShape();
         if (fallCoord != null)
             fallCoord.SetImmediate(lockedY);
         ApplyVisual();
@@ -1643,12 +2660,30 @@ public class GameController : MonoBehaviour
 
         // before-lock 可能又碎了邻格玻璃：再沉降一次（只补玻璃，避免树木重复）
         int settledY = SettlePieceThroughGlass(lockedShape, lockedX, lockedY, breakNeighbors: true);
+        if (!HasAnyOccupiedCell(lockedShape))
+        {
+            foreach (var o in overlays)
+            {
+                if (o != null)
+                    Destroy(o.gameObject);
+            }
+            ClearActiveVisuals();
+            _activeShape = null;
+            _locking = false;
+            _busy = false;
+            _lockFromHardDrop = false;
+            ClearAllInputHolds();
+            SpawnNext();
+            yield break;
+        }
+
         if (settledY != lockedY)
         {
             lockedY = settledY;
             if (fallCoord != null)
                 fallCoord.SetImmediate(lockedY);
             ApplyVisual();
+            NotifyShapeLibrariesBeforeLock(lockedShape, lockedX, lockedY);
         }
 
         if (lockedShape != null && board != null)
@@ -1658,17 +2693,45 @@ public class GameController : MonoBehaviour
         if (board != null)
             board.SetDeferRedstoneLampAchievementNotify(willClearLines);
 
+        int predictedClearRows = clearingRows != null ? clearingRows.Count : 0;
+
+        CommandBlockRuntime.Find(board)?.NotifyLockBegin();
+
         if (lockedShape != null && board != null)
             board.Lock(lockedShape, lockedX, lockedY, _activeCells, _activeSprite);
+
+        if (_lockFromHardDrop &&
+            MoreSettingsStore.PieceSpecialEffects &&
+            lockedShape != null &&
+            board != null &&
+            AnvilSpecialEffect.IsAnvilShape(lockedShape))
+        {
+            AnvilSpecialEffect anvilEffect = AnvilSpecialEffect.FindConfigured(lockedShape);
+            if (anvilEffect != null)
+            {
+                AnvilRuntime anvilRuntime = AnvilRuntime.GetOrCreate(board);
+                anvilRuntime.BindEffect(anvilEffect);
+                anvilRuntime.ApplyHardDropColumnSmash(lockedShape, lockedX, lockedY);
+            }
+        }
+
+        _lockFromHardDrop = false;
+
+        if (lockedShape != null && board != null)
+            RainWetMaterialRuntime.EnsureOnBoard(board)?.NotifyPieceLocked(lockedShape, lockedX, lockedY);
+
+        matchEventLogger?.LogLock(lockedShape, lockedX, lockedY, predictedClearRows);
 
         if (board != null)
             board.SetDeferRedstoneLampAchievementNotify(false);
 
         AchievementSystem.Instance?.NotifyPieceLocked(lockedShape);
+        BiomeWaterTintRuntime.EnsureOn(this)?.NotifyPieceLocked();
 
         // 锁定后把纯白闪白绑到仍会保留的格子上（跟随格子移动）
         float cellSize = board != null && board.Border != null ? board.Border.CellSize : 1f;
-        if (white != null && lockFlashDuration > 0f && lockedShape != null && board != null)
+        float flashDuration = MoreSettingsStore.LockFlash ? lockFlashDuration : 0f;
+        if (white != null && flashDuration > 0f && lockedShape != null && board != null)
         {
             lockedShape.EnsureCells();
             for (int lx = 0; lx < PieceShape.Size; lx++)
@@ -1679,8 +2742,11 @@ public class GameController : MonoBehaviour
                         continue;
 
                     int bx = lockedX + lx;
-                    int by = lockedY + ly;
-                    if (clearingRows != null && clearingRows.Contains(by))
+                    int by = board.ResolveDevourLockY(lockedShape, lx, ly, lockedX, lockedY);
+                    // 将被消行格、被吞噬态格跳过（避免消行时闪白）
+                    if (board.IsRowFullForLineClear(by))
+                        continue;
+                    if (board.IsSulfurAlreadyDevouredCell(bx, by))
                         continue;
 
                     SpriteRenderer cell = board.GetLockedCell(bx, by);
@@ -1693,6 +2759,14 @@ public class GameController : MonoBehaviour
         }
 
         int cleared = ClearFullLinesWithRewards();
+        if (cleared > 0)
+            matchEventLogger?.LogLineClear(cleared, CurrentScore);
+
+        // 消行下压/顶面刷新可能改了父格 localScale，需按当前视觉重算闪白尺寸
+        if (white != null && overlays.Count > 0)
+            RefitLockFlashOverlays(overlays, white, cellSize);
+
+        CommandBlockRuntime.Find(board)?.NotifyLockEnd(shapeLibrarySelector);
 
         if (board != null)
         {
@@ -1706,13 +2780,13 @@ public class GameController : MonoBehaviour
         // 锁定后清掉 ActivePiece 下残留（边界外未吸收的格子等）
         ClearActivePieceOrphans();
 
-        if (lockFlashDuration > 0f && overlays.Count > 0)
+        if (flashDuration > 0f && overlays.Count > 0)
         {
             float elapsed = 0f;
-            while (elapsed < lockFlashDuration)
+            while (elapsed < flashDuration)
             {
                 elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / lockFlashDuration);
+                float t = Mathf.Clamp01(elapsed / flashDuration);
                 float alpha = 1f - t;
                 for (int i = 0; i < overlays.Count; i++)
                 {
@@ -1760,6 +2834,38 @@ public class GameController : MonoBehaviour
         return osr;
     }
 
+    /// <summary>消行/顶面刷新后，按宿主格当前缩放重算闪白本地尺寸。</summary>
+    private static void RefitLockFlashOverlays(
+        List<SpriteRenderer> overlays,
+        Sprite white,
+        float cellSize)
+    {
+        if (overlays == null || white == null)
+            return;
+
+        for (int i = 0; i < overlays.Count; i++)
+        {
+            SpriteRenderer overlay = overlays[i];
+            if (overlay == null)
+                continue;
+
+            Transform parent = overlay.transform.parent;
+            if (parent == null)
+                continue;
+
+            SpriteRenderer cell = parent.GetComponent<SpriteRenderer>();
+            if (cell == null)
+                continue;
+
+            MaskedSpriteCellVisual.FitChildOverlayToCell(
+                overlay.transform,
+                white,
+                cell,
+                cellSize);
+            overlay.sortingOrder = MaskedSpriteCellVisual.GetTopOverlaySortOrder(cell);
+        }
+    }
+
     private static Sprite GetWhiteFlashSprite()
     {
         if (_whiteFlashSprite != null)
@@ -1799,12 +2905,24 @@ public class GameController : MonoBehaviour
         currentScore = Mathf.Max(0, score);
         if (scoreBoard != null)
             scoreBoard.SetScore(currentScore);
+        SyncHighScoreIfBeaten();
     }
 
     private void SyncCurrentScoreField()
     {
         if (scoreBoard != null)
             currentScore = scoreBoard.Score;
+    }
+
+    /// <summary>当前分超过历史最高时立刻更新存档与最高分板，并补齐分数成就。</summary>
+    private void SyncHighScoreIfBeaten()
+    {
+        int score = CurrentScore;
+        if (!ScoreHistoryStore.TryUpdateHighScore(score))
+            return;
+        if (highScoreBoard != null)
+            highScoreBoard.SetHighScore(score);
+        AchievementSystem.Instance?.EvaluateScoreAchievementsFromHighScore();
     }
 
     /// <summary>按消灭方块格数加分（消行 / 爆炸共用）。</summary>
@@ -1814,12 +2932,13 @@ public class GameController : MonoBehaviour
             return;
         scoreBoard.AddClearedBlocks(blockCount);
         SyncCurrentScoreField();
+        SyncHighScoreIfBeaten();
     }
 
     /// <summary>消满行并结算分数/音效（锁定、沙子落地等共用）。</summary>
     public int ClearFullLinesWithRewards()
     {
-        if (board == null)
+        if (!enableLineClear || board == null)
             return 0;
 
         int cleared = board.ClearFullLines(out bool clearedUniqueRow);
@@ -1835,13 +2954,30 @@ public class GameController : MonoBehaviour
         return cleared;
     }
 
+    public bool EnableLineClear => enableLineClear;
+
+    private void SyncLineClearEnabledToBoard()
+    {
+        if (board != null)
+            board.LineClearEnabled = enableLineClear;
+    }
+
     /// <summary>
     /// TNT 爆炸时清除仍在下落、尚未锁定的活动格。
     /// 锁定过程中格子已进棋盘，由棋盘清除负责。
+    /// 铁砧、下界合金、命令方块和爆炸表中的免疫形状库在软降/下落途中也不会被拆掉。
     /// </summary>
-    public void ClearActiveCellsInBlast(System.Func<int, int, bool> inBlast)
+    public void ClearActiveCellsInBlast(System.Func<int, int, bool> inBlast, TntSpecialEffect blastEffect = null)
     {
         if (inBlast == null || _activeShape == null || _locking || !_playing || _gameOver)
+            return;
+        if (blastEffect != null && blastEffect.IsExplosionImmuneShape(_activeShape))
+            return;
+        if (AnvilSpecialEffect.IsAnvilShape(_activeShape))
+            return;
+        if (NetheriteSpecialEffect.IsNetheriteShape(_activeShape))
+            return;
+        if (CommandBlockSpecialEffect.IsCommandBlockShape(_activeShape))
             return;
 
         _activeShape.EnsureCells();
@@ -1917,6 +3053,19 @@ public class GameController : MonoBehaviour
         var drawn = DrawNextShape();
         if (drawn == null)
         {
+            if (shapeLibrarySelector != null &&
+                shapeLibrarySelector.AreAllShapeLibrariesDrawDisabled())
+            {
+                // 全部取消勾选：不结束对局，停在无活动块状态
+                ClearActiveVisuals();
+                _activeShape = null;
+                _activeSprite = null;
+                _orientations = null;
+                _busy = false;
+                RefreshNextPiecePreview();
+                return;
+            }
+
             EndGame("Shape library is empty.");
             return;
         }
@@ -1968,6 +3117,7 @@ public class GameController : MonoBehaviour
             return;
         }
 
+        matchEventLogger?.LogSpawn(_activeShape, PieceX, PieceY);
         RefreshActiveVisuals();
         RefreshNextPiecePreview();
     }
@@ -1977,11 +3127,80 @@ public class GameController : MonoBehaviour
         if (nextPiecePreview == null)
             return;
 
+        if (!MoreSettingsStore.NextPiecePreview)
+        {
+            nextPiecePreview.Clear();
+            return;
+        }
+
         PieceShape next = PeekNextShape();
         if (next == null)
             nextPiecePreview.Clear();
         else
             nextPiecePreview.Show(next);
+    }
+
+    /// <summary>群系水色切换：同步下落中/队列水块的 tintId 与颜色（成就依赖 Id）。</summary>
+    public void ApplyWaterBiomeTint(Color color, string tintId)
+    {
+        bool touchedActive = ApplyWaterTintToShape(_activeShape, color, tintId);
+        if (_orientations != null)
+        {
+            for (int i = 0; i < _orientations.Length; i++)
+                ApplyWaterTintToShape(_orientations[i], color, tintId);
+        }
+
+        ApplyWaterTintToShape(_queuedNext, color, tintId);
+
+        if (touchedActive)
+            TintExistingWaterCellRenderers(_activeCells, color);
+
+        if (nextPiecePreview != null)
+            nextPiecePreview.ApplyWaterBiomeTint(color, tintId);
+    }
+
+    private static bool ApplyWaterTintToShape(PieceShape shape, Color color, string tintId)
+    {
+        if (!IsWaterTintPiece(shape))
+            return false;
+
+        shape.animatedGrayscaleTintColor = color;
+        shape.animatedGrayscaleTintId = tintId;
+        shape.useAnimatedGrayscaleTint = true;
+        return true;
+    }
+
+    private static bool IsWaterTintPiece(PieceShape shape)
+    {
+        if (shape == null)
+            return false;
+
+        if (string.Equals(shape.effectId, PieceShape.EffectWater, System.StringComparison.Ordinal))
+            return true;
+
+        return shape.sourceLibrary != null
+               && shape.sourceLibrary.TryGetEffect<WaterSpecialEffect>(out _);
+    }
+
+    private static void TintExistingWaterCellRenderers(List<SpriteRenderer> cells, Color color)
+    {
+        if (cells == null)
+            return;
+
+        for (int i = 0; i < cells.Count; i++)
+        {
+            SpriteRenderer root = cells[i];
+            if (root == null)
+                continue;
+
+            Transform content = root.transform.Find(MaskedSpriteCellVisual.ContentChildName);
+            if (content == null)
+                continue;
+
+            SpriteRenderer contentSr = content.GetComponent<SpriteRenderer>();
+            if (contentSr != null)
+                GrayscaleTintSprite.Apply(contentSr, color);
+        }
     }
 
     /// <summary>使形状最低格刚好在棋盘顶边之上（y = Height）。</summary>
@@ -1991,21 +3210,8 @@ public class GameController : MonoBehaviour
             return 0;
 
         shape.EnsureCells();
-        int minLy = PieceShape.Size;
-        for (int lx = 0; lx < PieceShape.Size; lx++)
-        {
-            for (int ly = 0; ly < PieceShape.Size; ly++)
-            {
-                if (!shape.GetCell(lx, ly))
-                    continue;
-                if (ly < minLy)
-                    minLy = ly;
-            }
-        }
-
-        if (minLy >= PieceShape.Size)
-            minLy = 0;
-
+        CactusSpecialEffect.EnsureSandFoot(shape);
+        int minLy = CactusSpecialEffect.MinLocalY(shape);
         return board.Height - minLy;
     }
 
@@ -2028,11 +3234,31 @@ public class GameController : MonoBehaviour
             }
         }
 
+        if (shape.sandFootLocalY != null)
+        {
+            int n = Mathf.Min(shape.sandFootLocalY.Length, PieceShape.Size);
+            for (int lx = 0; lx < n; lx++)
+            {
+                int foot = shape.sandFootLocalY[lx];
+                if (foot != int.MinValue && originY + foot >= h)
+                    return true;
+            }
+        }
+
         return false;
     }
 
     private void TriggerGameOver(string reason)
     {
+        SettleMatchInternal(reason, playFailFeedback: true);
+    }
+
+    /// <summary>结算当前对局：记分、结束 Match 日志；可选失败 UI / 音效。</summary>
+    private void SettleMatchInternal(string reason, bool playFailFeedback)
+    {
+        if (_gameOver)
+            return;
+
         _gameOver = true;
         _playing = false;
         _busy = false;
@@ -2046,14 +3272,19 @@ public class GameController : MonoBehaviour
 
         RecordScoreOnGameOver();
 
-        if (gameUI != null)
-            gameUI.ShowFail();
+        if (playFailFeedback)
+        {
+            if (gameUI != null)
+                gameUI.ShowFail();
 
-        if (audioController != null)
-            audioController.PlaySfxRandom(gameOverSfxClips);
+            if (audioController != null)
+                audioController.PlaySfxRandom(gameOverSfxClips);
+        }
 
         if (enableDebugLog)
             Debug.Log($"[GameController] Game over: {reason}", this);
+
+        matchEventLogger?.EndSession(reason);
     }
 
     private void RecordScoreOnGameOver()
@@ -2062,6 +3293,7 @@ public class GameController : MonoBehaviour
         int high = ScoreHistoryStore.RecordGame(score);
         if (highScoreBoard != null)
             highScoreBoard.SetHighScore(high);
+        AchievementSystem.Instance?.EvaluateScoreAchievementsFromHighScore();
     }
 
     private void RestartGame()
@@ -2075,6 +3307,7 @@ public class GameController : MonoBehaviour
         _fallRotateKeepLocals = false;
         _debugHasRootSample = false;
         ClearAllInputHolds();
+        _gameplayClock?.ResetTick();
 
         if (rotateAnimator != null)
             rotateAnimator.Stop();
@@ -2102,9 +3335,6 @@ public class GameController : MonoBehaviour
         _queuedNext = null;
         PrepareQueuedNext();
 
-        if (nextPiecePreview != null)
-            nextPiecePreview.Clear();
-
         if (board == null || board.Border == null)
             return;
 
@@ -2124,6 +3354,13 @@ public class GameController : MonoBehaviour
         ClearActiveVisuals();
         _activeShape = null;
 
+        WeatherRuntime.EnsureInScene(board != null ? board.Border : null)?.NotifyWaitingToStart();
+
+        // 等待开局时预览的即是开局第一块（已 PrepareQueuedNext）
+        if (_queuedNext == null)
+            PrepareQueuedNext();
+        RefreshNextPiecePreview();
+
         if (gameUI != null)
             gameUI.ShowStartPrompt();
     }
@@ -2135,6 +3372,7 @@ public class GameController : MonoBehaviour
         _gameOver = false;
         _playing = true;
         ClearAllInputHolds();
+        _gameplayClock?.ResetTick();
 
         if (gameUI != null)
             gameUI.Hide();
@@ -2142,10 +3380,22 @@ public class GameController : MonoBehaviour
         if (shapeLibrarySelector != null)
             shapeLibrarySelector.RollWaterSessionTints();
 
-        _queuedNext = null;
-        PrepareQueuedNext();
+        BiomeWaterTintRuntime.EnsureOn(this)?.ResetMatch();
+        WeatherRuntime.EnsureInScene(board != null ? board.Border : null)?.NotifyGameplayStarted();
+        AchievementSystem.ResetMatchSession();
+
+        // 沿用等待开局时已抽好的下一颗，避免预览与第一块不一致
+        if (_queuedNext == null &&
+            (shapeLibrarySelector == null || shapeLibrarySelector.PeekNextFollowUp() == null))
+            PrepareQueuedNext();
+        else
+            RefreshNextPiecePreview();
 
         EnsureActiveRoot();
+        matchEventLogger?.BeginSession();
+        FluidRuntime fluid = FluidRuntime.GetOrCreate(board);
+        fluid?.EnqueueUnsettledFluid(FluidKind.Water);
+        fluid?.EnqueueUnsettledFluid(FluidKind.Lava);
         SpawnNext();
     }
 
@@ -2230,6 +3480,35 @@ public class GameController : MonoBehaviour
                     TetrisBoard.FitToCellCenteredAt(sr, cellSize, CellLocal(lx, ly, cellSize));
                 }
 
+                _activeCells.Add(sr);
+            }
+        }
+
+        if (_activeShape.sandFootLocalY != null)
+        {
+            Sprite sandSprite = CactusSpecialEffect.ResolveSandSprite(_activeShape, _activeSprite);
+            int n = Mathf.Min(_activeShape.sandFootLocalY.Length, PieceShape.Size);
+            for (int lx = 0; lx < n; lx++)
+            {
+                int ly = _activeShape.sandFootLocalY[lx];
+                if (ly == int.MinValue)
+                    continue;
+
+                int bx = PieceX + lx;
+                int by = PieceY + ly;
+                var go = new GameObject($"ActiveSand_{bx}_{by}");
+                go.transform.SetParent(_activeRoot, false);
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+
+                Vector3 anchor = CellLocal(lx, ly, cellSize);
+                go.transform.localPosition = anchor;
+
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = 64 - by;
+                sr.sprite = sandSprite;
+                TetrisBoard.ApplyPlayfieldMask(sr);
+                TetrisBoard.FitToCellCenteredAt(sr, cellSize, anchor);
                 _activeCells.Add(sr);
             }
         }
@@ -2395,6 +3674,28 @@ public class GameController : MonoBehaviour
         if (shape != null && shapeLibrarySelector != null)
             shape = shapeLibrarySelector.EnforceDrawHardCaps(shape);
 
+        if (!MoreSettingsStore.FluidSystem &&
+            shape != null &&
+            PieceShape.TryGetFluidPieceKind(shape, out _) &&
+            shapeLibrarySelector != null)
+        {
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                PieceShape redraw = shapeLibrarySelector.CreateWeightedRandomClone();
+                if (redraw == null)
+                    break;
+                redraw = shapeLibrarySelector.EnforceDrawHardCaps(redraw);
+                if (redraw == null || !PieceShape.TryGetFluidPieceKind(redraw, out _))
+                {
+                    shape = redraw;
+                    break;
+                }
+            }
+
+            if (shape != null && PieceShape.TryGetFluidPieceKind(shape, out _))
+                shape = null;
+        }
+
         if (shape == null)
             return null;
 
@@ -2445,6 +3746,16 @@ public class GameController : MonoBehaviour
         {
             PieceShape raw = shapeLibrarySelector.CreateWeightedRandomClone();
             _queuedNext = shapeLibrarySelector.EnforceDrawHardCaps(raw);
+            if (!MoreSettingsStore.FluidSystem &&
+                _queuedNext != null &&
+                PieceShape.TryGetFluidPieceKind(_queuedNext, out _))
+            {
+                _queuedNext = null;
+                raw = shapeLibrarySelector.CreateWeightedRandomClone();
+                _queuedNext = shapeLibrarySelector.EnforceDrawHardCaps(raw);
+                if (_queuedNext != null && PieceShape.TryGetFluidPieceKind(_queuedNext, out _))
+                    _queuedNext = null;
+            }
         }
     }
 

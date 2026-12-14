@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3269b1dcf1d0f594f90fea0a35a5f4eb, type: 3}
+  m_Name: WhiteWoolRandomSprite
+  m_EditorClassIdentifier: 
+  sprites:
+  - {fileID: 21300000, guid: 7182ac1905bd5c24483b6cc5c2edc4c3, type: 3}
+  - {fileID: 21300000, guid: c2048b1bfcbfe314f94df2e495cc8c3d, type: 3}
+  - {fileID: 21300000, guid: afad6a5a73ba31b4b9d97e6f7b4690ad, type: 3}
+  - {fileID: 21300000, guid: 5eb23c7ac93b0b643b09086f35a1a1c1, type: 3}
+  - {fileID: 21300000, guid: 548c0d40d07cec944b8725b63aa0f2b0, type: 3}
+  - {fileID: 21300000, guid: e26b489dea2d1864c8578d4b7fbd5374, type: 3}
+  - {fileID: 21300000, guid: 1cd365df5919e79438ecd73acc0a215a, type: 3}
+  - {fileID: 21300000, guid: d8d1d78b72798d447875a2ff33fa4782, type: 3}
+  - {fileID: 21300000, guid: 306752fe1739ff0458f107f02f96125d, type: 3}
+  - {fileID: 21300000, guid: f7fde3806f799e843af6565026e413a5, type: 3}
+  - {fileID: 21300000, guid: f33413bf87562124c8aa10d892651b88, type: 3}
+  - {fileID: 21300000, guid: f6d0c42839c69114c88c6411298723f4, type: 3}
+  - {fileID: 21300000, guid: 81d53f09f767e564882909fc34ad8656, type: 3}
+  - {fileID: 21300000, guid: ed22af24ed8015b4e8b8ea313688ab2c, type: 3}
+  - {fileID: 21300000, guid: 71874889940be594dac03991f5c5a312, type: 3}
+  - {fileID: 21300000, guid: 3da8c00a254711345a611e99d4887f25, type: 3}
+  favoredSprite: {fileID: 21300000, guid: 71874889940be594dac03991f5c5a312, type: 3}

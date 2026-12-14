@@ -59,9 +59,11 @@ public static class TextMeshToastExcludeClip
         {
             mat.CopyPropertiesFromMaterial(fontMat);
             mat.shader = shader;
-            if (fontMat.mainTexture != null)
-                mat.mainTexture = fontMat.mainTexture;
         }
+
+        // 与 TextMeshRectClip 相同：动态字体图集重建后必须同步实例材质贴图。
+        if (fontMat.mainTexture != null)
+            mat.mainTexture = fontMat.mainTexture;
 
         int count = Mathf.Min(excludeBounds.Count, MaxExcludes);
         mat.SetInt(ExcludeCountId, count);

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: sulfur_cube
+  m_EditorClassIdentifier: 
+  libraryName: sulfur_cube
+  chineseDisplayName: "\u786B\u65B9\u602A"
+  libraryTag: 
+  libraryWeight: 0.5
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 0f94f772e0993cb41b2f993883ccb848, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 4874126bf509de04daf944e57242ca43, type: 3}
+  - {fileID: 8300000, guid: 013b84159775c5642beb19d9a97675da, type: 3}
+  - {fileID: 8300000, guid: 3ec37d7cd7122c44f939a1f770fb7d39, type: 3}
+  - {fileID: 8300000, guid: 44a6945a447aa0e42ac7feebafed8277, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 10506a40960e04943b4fb2c90806a6a1, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 2c285cceaf3ae2f4995a85ba77713b1e, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 2a3833f5645cbc4469568e4224b16ef2, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: a7d425c1158945a47950c3af410056e9, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 24947df2d150c4e478c915b656487e50, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 4e7d5038be718c94c8028934c26a0a87, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 30fb697b9a52807459a17a63b811063a, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 16d0d45645f3105468082486fc387859, type: 3}
+    weight: 1
+  shapeJsonAssets: []

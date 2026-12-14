@@ -31,6 +31,10 @@ public sealed class FluidBoardDebugBootstrap : MonoBehaviour
         if (!addOnPlay)
             return;
 
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        return;
+#endif
+
         if (board == null)
             board = FindObjectOfType<TetrisBoard>();
 

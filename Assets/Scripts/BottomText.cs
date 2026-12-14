@@ -70,9 +70,13 @@ public class BottomText : MonoBehaviour
     private float _pendingDelay;
     private float _appearT = 1f;
     private float _swayTime;
+    private bool _failAppearNotified;
 
     /// <summary>失败出现动画播完后才可重开；开始文案显示后即可开始。</summary>
     public bool CanAcceptAction => _canAcceptAction;
+
+    /// <summary>失败文案渐显放大播完（可重开）时触发一次。</summary>
+    public event System.Action FailAppearCompleted;
 
     /// <summary>兼容旧名。</summary>
     public bool CanRestart => CanAcceptAction;
@@ -185,6 +189,7 @@ public class BottomText : MonoBehaviour
         transform.localScale = _baseScale;
         transform.localRotation = Quaternion.identity;
         _canAcceptAction = true;
+        _failAppearNotified = false;
         SetVisible(true);
         ApplyPointFilter();
 
@@ -209,6 +214,14 @@ public class BottomText : MonoBehaviour
         ShowFailMessage(failMessage, failShowDelay);
     }
 
+    /// <summary>
+    /// 以与失败提示相同的方式弹出自定义文案（延迟 + 渐显放大 + 摇摆）。
+    /// </summary>
+    public void ShowFailStyleMessage(string message, float delay = 0f)
+    {
+        ShowFailMessage(message, delay);
+    }
+
     /// <summary>兼容旧调用：等同 ShowFail。</summary>
     public void Show()
     {
@@ -223,6 +236,7 @@ public class BottomText : MonoBehaviour
         _animating = false;
         _useSway = false;
         _canAcceptAction = false;
+        _failAppearNotified = false;
         _delayT = 0f;
         _appearT = 1f;
         _swayTime = 0f;
@@ -251,6 +265,7 @@ public class BottomText : MonoBehaviour
         _animating = false;
         _useSway = false;
         _canAcceptAction = false;
+        _failAppearNotified = false;
         _appearT = 1f;
         _swayTime = 0f;
 
@@ -297,9 +312,7 @@ public class BottomText : MonoBehaviour
     {
         if (_appearT >= 1f)
         {
-            transform.localScale = _baseScale;
-            SetTextAlpha(1f);
-            _canAcceptAction = true;
+            FinishFailAppear();
             return;
         }
 
@@ -310,7 +323,19 @@ public class BottomText : MonoBehaviour
         SetTextAlpha(u);
 
         if (_appearT >= 1f)
-            _canAcceptAction = true;
+            FinishFailAppear();
+    }
+
+    private void FinishFailAppear()
+    {
+        transform.localScale = _baseScale;
+        SetTextAlpha(1f);
+        _canAcceptAction = true;
+        if (_failAppearNotified)
+            return;
+
+        _failAppearNotified = true;
+        FailAppearCompleted?.Invoke();
     }
 
     private void TickSway(float dt)

@@ -48,6 +48,19 @@ public class BgmController : MonoBehaviour
     }
 
     public IReadOnlyList<AudioClip> BgmList => bgmList;
+
+    /// <summary>开屏预加载：BGM 列表。</summary>
+    public void CollectWarmupClips(List<AudioClip> dst)
+    {
+        if (dst == null || bgmList == null)
+            return;
+
+        for (int i = 0; i < bgmList.Count; i++)
+        {
+            if (bgmList[i] != null)
+                dst.Add(bgmList[i]);
+        }
+    }
     public int Count => bgmList != null ? bgmList.Count : 0;
     public bool IsPlaying => bgmSource != null && bgmSource.isPlaying;
     public AudioClip CurrentClip => bgmSource != null ? bgmSource.clip : null;

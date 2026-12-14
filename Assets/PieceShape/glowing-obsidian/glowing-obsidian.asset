@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: glowing-obsidian
   m_EditorClassIdentifier: 
   libraryName: glowing-obsidian
+  chineseDisplayName: 发光黑曜石
   libraryWeight: 0.1
   isSolidEntity: 1
   isCombustible: 0

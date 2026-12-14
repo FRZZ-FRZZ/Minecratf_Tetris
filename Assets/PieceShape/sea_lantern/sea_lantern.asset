@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: sea_lantern
+  m_EditorClassIdentifier: 
+  libraryName: sea_lantern
+  chineseDisplayName: "\u6D77\u6676\u706F"
+  libraryTag: 
+  libraryWeight: 1
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 1348699854, guid: 163a31ef5b97b5547b30e0402cdf0791, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 4e1a5dc71c5e23241afe69e8d03ffd6c, type: 3}
+  - {fileID: 8300000, guid: 1a77118651c7c9b499455add1b7b385f, type: 3}
+  - {fileID: 8300000, guid: 28440c2bd84447a44bd7cc0e59069019, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 51395ad69e41bb84a84d10fd7ca97c17, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 517abaff181ed5e409c4f27ef500f201, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 82848044bb509ba43a1c542a5233dc77, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 556001f7963d7ef449d761386561c668, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: ea57c9f6ca1c4704797b1f2eee9d9066, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 48386db525fc34d42aabe3a899bb9328, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 44ac09a57ffa1784080d1207d9253f4b, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: d8e63aaecbf16634d9a14d6698091bbc, type: 3}
+    weight: 1
+  shapeJsonAssets: []

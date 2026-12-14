@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c0284f4f204ac741aa5d6dc93b0aa34, type: 3}
+  m_Name: CommandBlockSpecialEffect
+  m_EditorClassIdentifier: 
+  commandBlockTag: "\u547D\u4EE4\u65B9\u5757"
+  cycleSprites:
+  - {fileID: 21300000, guid: 28061997934e27445baff273e053cd5b, type: 3}
+  - {fileID: 21300000, guid: b4f3044933e25bf4fb11755caa40f56f, type: 3}
+  - {fileID: 21300000, guid: 61c5f12731c9cdf4e9d73cf8bc6feffa, type: 3}
+  - {fileID: 21300000, guid: 6492679ab61860d449a6a09038b04a98, type: 3}
+  - {fileID: -257773200, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: -1369547640, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 37461626, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 936259320, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 259888179, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 1736692566, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  flashFrequency: 2

@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: diamond_ore
   m_EditorClassIdentifier: 
   libraryName: diamond_ore
+  chineseDisplayName: 钻石矿石
   libraryTag: 
   libraryWeight: 0.2
   isSolidEntity: 1

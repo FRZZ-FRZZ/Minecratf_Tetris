@@ -17,5 +17,7 @@ MonoBehaviour:
   description: "Dream\u8FD8\u6211 100000 \u5200\u4E50"
   icon: {fileID: 21300000, guid: 7b9b2f1d540731f4d9bf52dce28e6868, type: 3}
   iconAnimFps: 10
+  hideWhenLocked: 0
   embeddedGifBytes: 
+  embeddedSpriteSheetFrames: []
   unlockCondition: {fileID: 11400000, guid: f2d21cfb101eed04e8433c1056d1cdc1, type: 2}

@@ -25,12 +25,25 @@ public class FireRuntime : MonoBehaviour
 
     private void Update()
     {
+        if (GameplayClock.Instance != null && GameplayClock.Instance.IsDriving)
+            return;
+
         if (_board == null || _profile == null)
             return;
 
-        float dt = Time.deltaTime;
+        SimulationTick(Time.deltaTime);
+    }
+
+    public void SimulationTick(float dt)
+    {
+        if (_board == null || _profile == null)
+            return;
+
         bool changed = false;
         int ignitedThisFrame = 0;
+
+        if (_board.TickRainExposedColumnTops())
+            changed = true;
 
         if (_board.TickFireLifeCountdowns(dt, _profile))
             changed = true;

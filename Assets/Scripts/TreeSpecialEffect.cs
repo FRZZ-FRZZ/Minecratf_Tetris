@@ -64,7 +64,7 @@ public class TreeSpecialEffect : PieceEffect
                     continue;
 
                 int bx = originX + lx;
-                int by = originY + ly;
+                int by = board.ResolveDevourLockY(lockingShape, lx, ly, originX, originY);
                 if (!board.IsInside(bx, by))
                     continue;
 
@@ -75,10 +75,8 @@ public class TreeSpecialEffect : PieceEffect
                     if (!board.IsInside(nx, ny))
                         continue;
 
-                    // 本形状即将占用的格不填树叶
-                    int rx = nx - originX;
-                    int ry = ny - originY;
-                    if (PieceShape.IsValid(rx, ry) && lockingShape.GetCell(rx, ry))
+                    // 本形状吞噬后实际占用的格不填树叶
+                    if (WillLockingShapeOccupyAfterDevour(board, lockingShape, originX, originY, nx, ny))
                         continue;
 
                     // 空格、火焰或水格可填树叶（树叶可覆盖火焰；水格变为含水树叶）
@@ -86,7 +84,7 @@ public class TreeSpecialEffect : PieceEffect
                     if (kind != BoardCellKind.Empty && kind != BoardCellKind.Fire && !board.IsWater(nx, ny))
                         continue;
 
-                    board.PlaceNonSolidLeaf(nx, ny, leafSprite, tag);
+                    board.PlaceNonSolidLeaf(nx, ny, leafSprite, tag, source != null ? source.LibraryName : null);
                     placed++;
                 }
             }
@@ -94,6 +92,34 @@ public class TreeSpecialEffect : PieceEffect
 
         if (placed > 0)
             PlayLeafPlaceSfx();
+    }
+
+    private static bool WillLockingShapeOccupyAfterDevour(
+        TetrisBoard board,
+        PieceShape lockingShape,
+        int originX,
+        int originY,
+        int x,
+        int y)
+    {
+        if (board == null || lockingShape == null)
+            return false;
+
+        lockingShape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!lockingShape.GetCell(lx, ly))
+                    continue;
+
+                if (originX + lx == x &&
+                    board.ResolveDevourLockY(lockingShape, lx, ly, originX, originY) == y)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     public void PlayLeafPlaceSfx()

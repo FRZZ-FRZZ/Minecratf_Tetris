@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: BlockSprite_all-copper-blocks
   m_EditorClassIdentifier: 
   libraryName: BlockSprite_all-copper-blocks
+  chineseDisplayName: "\u6E10\u53D8\u94DC\u5757"
+  libraryTag: 
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

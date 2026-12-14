@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: oak_wood
   m_EditorClassIdentifier: 
   libraryName: oak_wood
+  chineseDisplayName: 橡木
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 1

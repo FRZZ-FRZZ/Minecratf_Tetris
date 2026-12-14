@@ -1,29 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 /// <summary>
-/// OreUI 布局位置本地存档（PlayerPrefs），下次进入自动还原。
-/// 存的是 localPosition，避免父节点变化后世界坐标错位。
+/// OreUI 布局位置本地存档（exe 同目录 JSON），下次进入自动还原。
 /// </summary>
 public static class LayoutPositionStore
 {
-    // v4：强制键含层级路径，废弃 v3 里多组共用「Oreui」导致重叠的存档
-    private const string Prefix = "OreUI.Layout.v4.";
-    private const string OreuiVisibleKey = Prefix + "OreuiVisible";
+    private const string FileName = "layout_save.json";
+    private const string LegacyPrefix = "OreUI.Layout.v4.";
+    private const string LegacyOreuiVisibleKey = LegacyPrefix + "OreuiVisible";
     private const float MaxLocalDistanceFromScene = 80f;
 
-    /// <summary>读取 OreUI 贴图是否显示；无存档时返回 defaultVisible。</summary>
-    public static bool LoadOreuiVisible(bool defaultVisible = true)
+    [Serializable]
+    private class SaveFile
     {
-        if (!PlayerPrefs.HasKey(OreuiVisibleKey))
-            return defaultVisible;
-        return PlayerPrefs.GetInt(OreuiVisibleKey, defaultVisible ? 1 : 0) != 0;
+        public bool oreuiVisibleConfigured;
+        public bool oreuiVisible = true;
+        public PositionEntry[] positions = Array.Empty<PositionEntry>();
     }
 
-    /// <summary>保存 OreUI 贴图显示状态（跨 Play 模式延续）。</summary>
+    [Serializable]
+    private class PositionEntry
+    {
+        public string key;
+        public float x;
+        public float y;
+        public float z;
+    }
+
+    [Serializable]
+    private class SaveFileDto
+    {
+        public bool oreuiVisibleConfigured;
+        public bool oreuiVisible;
+        public PositionEntry[] positions;
+    }
+
+    private static SaveFile _cache;
+    private static bool _loaded;
+
+    private static string FilePath => GameLocalPaths.GetFilePath(FileName);
+
+    public static bool LoadOreuiVisible(bool defaultVisible = true)
+    {
+        EnsureLoaded();
+        if (!_cache.oreuiVisibleConfigured)
+            return defaultVisible;
+        return _cache.oreuiVisible;
+    }
+
     public static void SaveOreuiVisible(bool visible)
     {
-        PlayerPrefs.SetInt(OreuiVisibleKey, visible ? 1 : 0);
-        PlayerPrefs.Save();
+        EnsureLoaded();
+        _cache.oreuiVisibleConfigured = true;
+        _cache.oreuiVisible = visible;
+        Save();
     }
 
     public static bool TryLoad(string key, Transform target, Vector3 sceneLocalPosition)
@@ -31,20 +64,22 @@ public static class LayoutPositionStore
         if (target == null || string.IsNullOrWhiteSpace(key))
             return false;
 
-        string k = Prefix + key.Trim();
-        if (!PlayerPrefs.HasKey(k + ".x"))
-            return false;
+        EnsureLoaded();
+        string trimmed = key.Trim();
+        if (!TryGetPosition(trimmed, out Vector3 local))
+        {
+            if (!TryMigratePositionFromPlayerPrefs(trimmed, out local))
+                return false;
 
-        Vector3 local = new Vector3(
-            PlayerPrefs.GetFloat(k + ".x"),
-            PlayerPrefs.GetFloat(k + ".y"),
-            PlayerPrefs.GetFloat(k + ".z"));
+            SetPosition(trimmed, local);
+            Save();
+        }
 
         if (!IsFinite(local) ||
             (local - sceneLocalPosition).sqrMagnitude >
             MaxLocalDistanceFromScene * MaxLocalDistanceFromScene)
         {
-            Delete(key);
+            Delete(trimmed);
             return false;
         }
 
@@ -61,11 +96,9 @@ public static class LayoutPositionStore
         if (!IsFinite(local))
             return;
 
-        string k = Prefix + key.Trim();
-        PlayerPrefs.SetFloat(k + ".x", local.x);
-        PlayerPrefs.SetFloat(k + ".y", local.y);
-        PlayerPrefs.SetFloat(k + ".z", local.z);
-        PlayerPrefs.Save();
+        EnsureLoaded();
+        SetPosition(key.Trim(), local);
+        Save();
     }
 
     public static void Delete(string key)
@@ -73,11 +106,180 @@ public static class LayoutPositionStore
         if (string.IsNullOrWhiteSpace(key))
             return;
 
-        string k = Prefix + key.Trim();
-        PlayerPrefs.DeleteKey(k + ".x");
-        PlayerPrefs.DeleteKey(k + ".y");
-        PlayerPrefs.DeleteKey(k + ".z");
-        PlayerPrefs.Save();
+        EnsureLoaded();
+        string trimmed = key.Trim();
+        if (!RemovePosition(trimmed))
+            return;
+
+        Save();
+    }
+
+    public static void Reload()
+    {
+        _loaded = false;
+        EnsureLoaded();
+    }
+
+    private static void EnsureLoaded()
+    {
+        if (_loaded && _cache != null)
+            return;
+
+        _cache = new SaveFile();
+        _loaded = true;
+
+        string path = FilePath;
+        if (File.Exists(path))
+        {
+            LoadFromFile(path);
+            return;
+        }
+
+        MigrateOreuiVisibleFromPlayerPrefs();
+        Save();
+    }
+
+    private static void LoadFromFile(string path)
+    {
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+
+            SaveFileDto dto = JsonUtility.FromJson<SaveFileDto>(json);
+            if (dto == null)
+                return;
+
+            _cache.oreuiVisibleConfigured = dto.oreuiVisibleConfigured;
+            _cache.oreuiVisible = dto.oreuiVisible;
+            _cache.positions = dto.positions ?? Array.Empty<PositionEntry>();
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[LayoutPositionStore] 读取失败，使用空记录: {e.Message}");
+            _cache = new SaveFile();
+        }
+    }
+
+    private static void MigrateOreuiVisibleFromPlayerPrefs()
+    {
+        if (!PlayerPrefs.HasKey(LegacyOreuiVisibleKey))
+            return;
+
+        _cache.oreuiVisibleConfigured = true;
+        _cache.oreuiVisible = PlayerPrefs.GetInt(LegacyOreuiVisibleKey, 1) != 0;
+    }
+
+    private static bool TryMigratePositionFromPlayerPrefs(string key, out Vector3 local)
+    {
+        local = default;
+        string legacyKey = LegacyPrefix + key;
+        if (!PlayerPrefs.HasKey(legacyKey + ".x"))
+            return false;
+
+        local = new Vector3(
+            PlayerPrefs.GetFloat(legacyKey + ".x"),
+            PlayerPrefs.GetFloat(legacyKey + ".y"),
+            PlayerPrefs.GetFloat(legacyKey + ".z"));
+        return IsFinite(local);
+    }
+
+    private static void Save()
+    {
+        if (_cache == null)
+            return;
+
+        try
+        {
+            var dto = new SaveFileDto
+            {
+                oreuiVisibleConfigured = _cache.oreuiVisibleConfigured,
+                oreuiVisible = _cache.oreuiVisible,
+                positions = _cache.positions ?? Array.Empty<PositionEntry>(),
+            };
+            string json = JsonUtility.ToJson(dto, true);
+            File.WriteAllText(FilePath, json);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[LayoutPositionStore] 写入失败: {e.Message}");
+        }
+    }
+
+    private static bool TryGetPosition(string key, out Vector3 local)
+    {
+        local = default;
+        if (_cache?.positions == null)
+            return false;
+
+        for (int i = 0; i < _cache.positions.Length; i++)
+        {
+            PositionEntry entry = _cache.positions[i];
+            if (entry == null || string.IsNullOrEmpty(entry.key))
+                continue;
+            if (!string.Equals(entry.key, key, StringComparison.Ordinal))
+                continue;
+
+            local = new Vector3(entry.x, entry.y, entry.z);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void SetPosition(string key, Vector3 local)
+    {
+        var list = new List<PositionEntry>(_cache.positions ?? Array.Empty<PositionEntry>());
+        for (int i = 0; i < list.Count; i++)
+        {
+            PositionEntry entry = list[i];
+            if (entry == null || !string.Equals(entry.key, key, StringComparison.Ordinal))
+                continue;
+
+            entry.x = local.x;
+            entry.y = local.y;
+            entry.z = local.z;
+            _cache.positions = list.ToArray();
+            return;
+        }
+
+        list.Add(new PositionEntry
+        {
+            key = key,
+            x = local.x,
+            y = local.y,
+            z = local.z,
+        });
+        _cache.positions = list.ToArray();
+    }
+
+    private static bool RemovePosition(string key)
+    {
+        if (_cache?.positions == null || _cache.positions.Length == 0)
+            return false;
+
+        var list = new List<PositionEntry>(_cache.positions.Length);
+        bool removed = false;
+        for (int i = 0; i < _cache.positions.Length; i++)
+        {
+            PositionEntry entry = _cache.positions[i];
+            if (entry == null || string.IsNullOrEmpty(entry.key))
+                continue;
+            if (string.Equals(entry.key, key, StringComparison.Ordinal))
+            {
+                removed = true;
+                continue;
+            }
+
+            list.Add(entry);
+        }
+
+        if (!removed)
+            return false;
+
+        _cache.positions = list.ToArray();
+        return true;
     }
 
     private static bool IsFinite(Vector3 v) =>

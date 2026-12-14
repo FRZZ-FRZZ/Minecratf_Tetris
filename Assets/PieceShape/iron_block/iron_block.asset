@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: iron_block
   m_EditorClassIdentifier: 
   libraryName: iron_block
+  chineseDisplayName: 铁块
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

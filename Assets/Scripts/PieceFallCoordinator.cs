@@ -10,10 +10,16 @@ public class PieceFallCoordinator : MonoBehaviour
     [ChineseLabel("下落动画")]
     [SerializeField] private PieceFallAnimator fallAnimator;
 
+    [Header("调试")]
+    [ChineseLabel("打印下落进程")]
+    [SerializeField] private bool debugLogFallProcess;
+
     private int _logicY;
     private float _visualY;
     private float _fallToY;
     private float _nextDueTime;
+    private long _nextDueTick;
+    private bool _useTickSchedule;
     private bool _animating;
     private int _animId;
 
@@ -21,6 +27,17 @@ public class PieceFallCoordinator : MonoBehaviour
     public float VisualY => _visualY;
     public bool IsAnimating => _animating;
     public PieceFallAnimator Animator => fallAnimator;
+
+    public bool DebugLogFallProcess
+    {
+        get => debugLogFallProcess;
+        set
+        {
+            debugLogFallProcess = value;
+            if (fallAnimator != null)
+                fallAnimator.DebugLogFallProcess = value;
+        }
+    }
 
     /// <summary>碰撞用 Y：下落中取逻辑与视觉更低的整格。</summary>
     public int FitY =>
@@ -36,8 +53,18 @@ public class PieceFallCoordinator : MonoBehaviour
         }
     }
 
+    public void EnsureAnimator()
+    {
+        ResolveAnimator();
+        if (fallAnimator == null)
+            fallAnimator = gameObject.AddComponent<PieceFallAnimator>();
+        if (fallAnimator != null)
+            fallAnimator.DebugLogFallProcess = debugLogFallProcess;
+    }
+
     public void SetImmediate(int logicY)
     {
+        LogProcess($"SetImmediate y={logicY} (was logic={_logicY} visual={_visualY:F3} animating={_animating})");
         _logicY = logicY;
         _visualY = logicY;
         _fallToY = logicY;
@@ -47,6 +74,7 @@ public class PieceFallCoordinator : MonoBehaviour
 
     public void SnapVisualToLogic()
     {
+        LogProcess($"SnapVisualToLogic logic={_logicY} visualWas={_visualY:F3}");
         _visualY = _logicY;
         _fallToY = _logicY;
         if (fallAnimator != null)
@@ -55,19 +83,31 @@ public class PieceFallCoordinator : MonoBehaviour
 
     public void StopAndSetImmediate(int logicY)
     {
+        LogProcess($"StopAndSetImmediate y={logicY}");
         Stop();
         SetImmediate(logicY);
     }
 
     public void ScheduleNext(float interval)
     {
+        _useTickSchedule = false;
         _nextDueTime = Time.time + Mathf.Max(0f, interval);
     }
 
-    public bool IsDue => Time.time >= _nextDueTime;
+    public void ScheduleAfterTicks(long currentTick, int delayTicks)
+    {
+        _useTickSchedule = true;
+        _nextDueTick = currentTick + Mathf.Max(0, delayTicks);
+    }
+
+    public bool IsDue => !_useTickSchedule && Time.time >= _nextDueTime;
+
+    public bool IsDueAtTick(long currentTick) =>
+        _useTickSchedule && currentTick >= _nextDueTick;
 
     public void Stop()
     {
+        LogProcess($"Stop animatingWas={_animating} logic={_logicY} visual={_visualY:F3}");
         _animId++;
         _animating = false;
         if (fallAnimator != null)
@@ -79,6 +119,7 @@ public class PieceFallCoordinator : MonoBehaviour
         if (kickY == 0)
             return;
 
+        LogProcess($"NotifyRotateKickY kick={kickY} logic={_logicY}→{_logicY + kickY} animating={_animating}");
         _logicY += kickY;
         _visualY += kickY;
         _fallToY += kickY;
@@ -93,35 +134,52 @@ public class PieceFallCoordinator : MonoBehaviour
         Func<int, bool> canPlaceAt,
         Action onVisualChanged,
         Action onStepStarted,
-        Action onStepCompleted)
+        Action onStepCompleted,
+        float visualDuration = -1f)
     {
         if (_animating)
+        {
+            LogProcess("TryFallOne 拒绝：仍在动画中");
             return false;
+        }
+
+        EnsureAnimator();
 
         int ny = _logicY - 1;
         if (canPlaceAt == null || !canPlaceAt(ny))
+        {
+            LogProcess($"TryFallOne 拒绝：无法落到 y={ny}（当前 logic={_logicY}）");
             return false;
+        }
 
+        float fromY = _visualY;
         _logicY = ny;
         _fallToY = ny;
-        onStepStarted?.Invoke();
 
         if (fallAnimator == null)
         {
+            LogProcess($"TryFallOne 无 Animator → 瞬移到 {ny}");
             SetImmediate(ny);
+            onStepStarted?.Invoke();
             onVisualChanged?.Invoke();
             onStepCompleted?.Invoke();
             return true;
         }
 
-        StartStandardVisual(onVisualChanged, onStepCompleted);
+        LogProcess(
+            $"TryFallOne 开插值 {fromY:F3}→{ny} duration={(visualDuration > 0f ? visualDuration : -1f):F3}s");
+        StartStandardVisual(fromY, ny, onVisualChanged, onStepCompleted, visualDuration);
+        onStepStarted?.Invoke();
         return true;
     }
 
-    private void StartStandardVisual(Action onVisualChanged, Action onStepCompleted)
+    private void StartStandardVisual(
+        float fromY,
+        float toY,
+        Action onVisualChanged,
+        Action onStepCompleted,
+        float visualDuration)
     {
-        float fromY = _visualY;
-        float toY = _logicY;
         _animating = true;
         int id = ++_animId;
 
@@ -136,22 +194,36 @@ public class PieceFallCoordinator : MonoBehaviour
                 onComplete: () =>
                 {
                     if (id != _animId)
+                    {
+                        LogProcess($"插值完成回调忽略：animId 过期 id={id} now={_animId}");
                         return;
+                    }
 
+                    LogProcess($"插值完成 {fromY:F3}→{toY}，对齐 logic");
                     SetImmediate(Mathf.RoundToInt(_fallToY));
                     onVisualChanged?.Invoke();
                     _animating = false;
                     onStepCompleted?.Invoke();
-                }))
+                },
+                durationOverride: visualDuration))
         {
+            LogProcess("Play 返回 false，取消 animating");
             _animating = false;
         }
     }
 
     public void HardDropTo(int logicY, Action onVisualChanged)
     {
+        LogProcess($"HardDropTo y={logicY}");
         Stop();
         SetImmediate(logicY);
         onVisualChanged?.Invoke();
+    }
+
+    private void LogProcess(string message)
+    {
+        if (!debugLogFallProcess)
+            return;
+        Debug.Log($"[下落进程][Coordinator] {message}", this);
     }
 }

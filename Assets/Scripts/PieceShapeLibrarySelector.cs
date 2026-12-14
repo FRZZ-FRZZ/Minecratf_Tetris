@@ -56,9 +56,48 @@ public class PieceShapeLibrarySelector : MonoBehaviour
 
     public bool TestLibraryAllowConsecutiveSame => testLibraryAllowConsecutiveSame;
 
-    /// <summary>测试库且允许连续相同时，跳过标识/库连续限制。</summary>
+    /// <summary>测试库且允许连续相同，或可抽库/形状不足两种时，跳过标识/库连续限制。</summary>
     private bool UseDrawRestrictions =>
-        !(useTestLibraries && testLibraryAllowConsecutiveSame);
+        !(useTestLibraries && testLibraryAllowConsecutiveSame) &&
+        !HasInsufficientVarietyForDrawRestrictions();
+
+    /// <summary>
+    /// 自定义形状库筛后只剩一个库，或可抽形状只剩一个时：无法也不应禁止连续相同。
+    /// </summary>
+    private bool HasInsufficientVarietyForDrawRestrictions()
+    {
+        EnsureReady();
+        PieceShapeLibrary[] draw = GetDrawLibraries();
+        if (draw == null || draw.Length == 0)
+            return true;
+
+        int eligibleLibraries = 0;
+        int eligibleShapes = 0;
+        for (int i = 0; i < draw.Length; i++)
+        {
+            PieceShapeLibrary lib = draw[i];
+            if (!IsLibraryEligible(lib, null, null))
+                continue;
+
+            eligibleLibraries++;
+            var shapes = lib.Shapes;
+            for (int s = 0; s < shapes.Count; s++)
+            {
+                PieceShape shape = shapes[s];
+                if (shape == null)
+                    continue;
+                if (!MoreSettingsStore.FluidSystem &&
+                    PieceShape.TryGetFluidPieceKind(shape, out _))
+                    continue;
+                eligibleShapes++;
+            }
+
+            if (eligibleLibraries > 1 && eligibleShapes > 1)
+                return false;
+        }
+
+        return eligibleLibraries <= 1 || eligibleShapes <= 1;
+    }
 
     /// <summary>抽取池版本；开关测试库时递增，供预抽队列失效。</summary>
     public int DrawPoolVersion
@@ -185,13 +224,15 @@ public class PieceShapeLibrarySelector : MonoBehaviour
     /// 双重权重抽形状（每次独立完整抽一次）：
     /// 1) 第一层：按各库「第一层-库权重」抽中一个形状库；
     /// 2) 第二层：在该库内按形状 JSON 权重抽形状。
+    /// 「启用随机形状」开启时：忽略全部权重，在所有合格形状中等概率抽取。
     /// 另：名称末尾数字为标识符；默认 80% 避开与上一颗相同标识，且相同标识最多连续 3 次；
     /// 同一形状库最多连续抽 2 次。
+    /// 自定义形状库筛后仅剩一个库，或可抽形状仅一个时，不启用上述连续限制。
     /// </summary>
     public PieceShape CreateWeightedRandomClone()
     {
         if (!UseDrawRestrictions)
-            return CreateWeightedRandomCloneFiltered(null, null);
+            return CreateRandomCloneFiltered(null, null);
 
         string excludeId = null;
         if (!string.IsNullOrEmpty(_lastTrailingId))
@@ -211,6 +252,51 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         }
 
         return CreateWeightedRandomCloneFilteredWithFallback(excludeId, excludeLib);
+    }
+
+    /// <summary>抽取非流体形状（排除水/熔岩）；供命令方块等场上生成使用，不改抽取历史。</summary>
+    public PieceShape CreateRandomNonFluidClone()
+    {
+        EnsureReady();
+        for (int attempt = 0; attempt < 48; attempt++)
+        {
+            PieceShape shape = CreateRandomCloneFiltered(null, null);
+            if (shape == null)
+                break;
+            if (!PieceShape.TryGetFluidPieceKind(shape, out _))
+                return shape;
+        }
+
+        PieceShapeLibrary[] draw = GetDrawLibraries();
+        if (draw == null)
+            return null;
+
+        var pool = new System.Collections.Generic.List<PieceShape>(64);
+        for (int i = 0; i < draw.Length; i++)
+        {
+            PieceShapeLibrary lib = draw[i];
+            if (!IsLibraryEligible(lib, null, null))
+                continue;
+            if (lib.TryGetEffect<WaterSpecialEffect>(out _) ||
+                lib.TryGetEffect<LavaSpecialEffect>(out _))
+                continue;
+
+            var shapes = lib.Shapes;
+            for (int s = 0; s < shapes.Count; s++)
+            {
+                PieceShape shape = shapes[s];
+                if (shape == null || PieceShape.TryGetFluidPieceKind(shape, out _))
+                    continue;
+                PieceShape clone = shape.Clone();
+                lib.StampRuntimeMeta(clone);
+                pool.Add(clone);
+            }
+        }
+
+        if (pool.Count == 0)
+            return null;
+
+        return pool[UnityEngine.Random.Range(0, pool.Count)];
     }
 
     /// <summary>若候选打破标识/形状库连续硬限制，则改抽合规形状。</summary>
@@ -255,30 +341,30 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         string excludeTrailingId,
         PieceShapeLibrary excludeLibrary)
     {
-        PieceShape shape = CreateWeightedRandomCloneFiltered(excludeTrailingId, excludeLibrary);
+        PieceShape shape = CreateRandomCloneFiltered(excludeTrailingId, excludeLibrary);
         if (shape != null)
             return shape;
 
         if (excludeLibrary != null && !string.IsNullOrEmpty(excludeTrailingId))
         {
             // 先只排除库（允许同标识），保证「抽满 2 个必须换库」
-            shape = CreateWeightedRandomCloneFiltered(null, excludeLibrary);
+            shape = CreateRandomCloneFiltered(null, excludeLibrary);
             if (shape != null)
                 return shape;
             // 再只排除标识（允许同库）——仅当场上没有其它可用库时才会走到
-            shape = CreateWeightedRandomCloneFiltered(excludeTrailingId, null);
+            shape = CreateRandomCloneFiltered(excludeTrailingId, null);
             if (shape != null)
                 return shape;
         }
         else if (excludeLibrary != null)
         {
-            shape = CreateWeightedRandomCloneFiltered(null, null);
+            shape = CreateRandomCloneFiltered(null, null);
             if (shape != null)
                 return shape;
         }
         else if (!string.IsNullOrEmpty(excludeTrailingId))
         {
-            shape = CreateWeightedRandomCloneFiltered(null, null);
+            shape = CreateRandomCloneFiltered(null, null);
             if (shape != null)
                 return shape;
         }
@@ -290,6 +376,17 @@ public class PieceShapeLibrarySelector : MonoBehaviour
     public PieceShape EnforceTrailingIdHardCap(PieceShape candidate) =>
         EnforceDrawHardCaps(candidate);
 
+    /// <summary>按当前设置抽形状：随机形状=等概率；否则双重权重。</summary>
+    private PieceShape CreateRandomCloneFiltered(
+        string excludeTrailingId,
+        PieceShapeLibrary excludeLibrary)
+    {
+        if (MoreSettingsStore.RandomShapes)
+            return CreateUniformRandomCloneFiltered(excludeTrailingId, excludeLibrary);
+
+        return CreateWeightedRandomCloneFiltered(excludeTrailingId, excludeLibrary);
+    }
+
     private PieceShape CreateWeightedRandomCloneFiltered(
         string excludeTrailingId,
         PieceShapeLibrary excludeLibrary)
@@ -299,6 +396,82 @@ public class PieceShapeLibrarySelector : MonoBehaviour
             return null;
 
         return CreateWeightedCloneFromLibrary(pickedLib, excludeTrailingId);
+    }
+
+    /// <summary>忽略库/形状权重，在所有合格形状中等概率抽取。</summary>
+    private PieceShape CreateUniformRandomCloneFiltered(
+        string excludeTrailingId,
+        PieceShapeLibrary excludeLibrary)
+    {
+        EnsureReady();
+        PieceShapeLibrary[] draw = GetDrawLibraries();
+        if (draw == null)
+            return null;
+
+        int total = 0;
+        for (int i = 0; i < draw.Length; i++)
+        {
+            PieceShapeLibrary lib = draw[i];
+            if (!IsLibraryEligible(lib, excludeTrailingId, excludeLibrary))
+                continue;
+            total += CountEligibleShapesInLibrary(lib, excludeTrailingId);
+        }
+
+        if (total <= 0)
+            return null;
+
+        int roll = Random.Range(0, total);
+        for (int i = 0; i < draw.Length; i++)
+        {
+            PieceShapeLibrary lib = draw[i];
+            if (!IsLibraryEligible(lib, excludeTrailingId, excludeLibrary))
+                continue;
+
+            var shapes = lib.Shapes;
+            for (int s = 0; s < shapes.Count; s++)
+            {
+                if (!IsShapeEligibleForDraw(shapes[s], excludeTrailingId))
+                    continue;
+                if (roll == 0)
+                {
+                    PieceShape clone = shapes[s].Clone();
+                    lib.StampRuntimeMeta(clone);
+                    return clone;
+                }
+
+                roll--;
+            }
+        }
+
+        return null;
+    }
+
+    private static int CountEligibleShapesInLibrary(PieceShapeLibrary lib, string excludeTrailingId)
+    {
+        if (lib == null)
+            return 0;
+
+        var shapes = lib.Shapes;
+        int count = 0;
+        for (int s = 0; s < shapes.Count; s++)
+        {
+            if (IsShapeEligibleForDraw(shapes[s], excludeTrailingId))
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool IsShapeEligibleForDraw(PieceShape shape, string excludeTrailingId)
+    {
+        if (shape == null)
+            return false;
+        if (!string.IsNullOrEmpty(excludeTrailingId) &&
+            GetTrailingId(shape.name) == excludeTrailingId)
+            return false;
+        if (!MoreSettingsStore.FluidSystem && PieceShape.TryGetFluidPieceKind(shape, out _))
+            return false;
+        return true;
     }
 
     /// <summary>第一层：按库权重抽库（每次调用独立重抽）。</summary>
@@ -345,18 +518,69 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         return pickedLib;
     }
 
+    /// <summary>自定义形状库总开关打开，且当前抽取池里每个有形状的库都被禁用。</summary>
+    public bool AreAllShapeLibrariesDrawDisabled()
+    {
+        if (!MoreSettingsStore.ShapeLibrary)
+            return false;
+
+        PieceShapeLibrary[] draw = GetDrawLibraries();
+        if (draw == null || draw.Length == 0)
+            return false;
+
+        bool any = false;
+        for (int i = 0; i < draw.Length; i++)
+        {
+            PieceShapeLibrary lib = draw[i];
+            if (lib == null || lib.Count <= 0)
+                continue;
+
+            any = true;
+            if (ShapeLibraryDrawStore.AllowsDraw(lib.LibraryName))
+                return false;
+        }
+
+        return any;
+    }
+
     private static bool IsLibraryEligible(
         PieceShapeLibrary lib,
         string excludeTrailingId,
         PieceShapeLibrary excludeLibrary)
     {
-        if (lib == null || lib.Count == 0 || lib.LibraryWeight <= 0f)
+        if (lib == null || lib.Count == 0)
+            return false;
+        if (!ShapeLibraryDrawStore.AllowsDraw(lib.LibraryName))
+            return false;
+        // 纯随机模式忽略库权重；权重模式仍要求库权重 > 0
+        if (!MoreSettingsStore.RandomShapes && lib.LibraryWeight <= 0f)
             return false;
         if (excludeLibrary != null && IsSameLibrary(lib, excludeLibrary))
+            return false;
+        if (!MoreSettingsStore.FluidSystem && !LibraryHasNonFluidShape(lib, excludeTrailingId))
             return false;
         if (string.IsNullOrEmpty(excludeTrailingId))
             return true;
         return LibraryHasShapeOutsideTrailingId(lib, excludeTrailingId);
+    }
+
+    private static bool LibraryHasNonFluidShape(PieceShapeLibrary lib, string excludeTrailingId)
+    {
+        var shapes = lib.Shapes;
+        for (int s = 0; s < shapes.Count; s++)
+        {
+            PieceShape shape = shapes[s];
+            if (shape == null)
+                continue;
+            if (!string.IsNullOrEmpty(excludeTrailingId) &&
+                GetTrailingId(shape.name) == excludeTrailingId)
+                continue;
+            if (PieceShape.TryGetFluidPieceKind(shape, out _))
+                continue;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool IsSameLibrary(PieceShapeLibrary a, PieceShapeLibrary b)
@@ -400,6 +624,8 @@ public class PieceShapeLibrarySelector : MonoBehaviour
             if (!string.IsNullOrEmpty(excludeTrailingId) &&
                 GetTrailingId(shapes[s].name) == excludeTrailingId)
                 continue;
+            if (!MoreSettingsStore.FluidSystem && PieceShape.TryGetFluidPieceKind(shapes[s], out _))
+                continue;
             totalWeight += lib.GetWeight(s);
         }
 
@@ -413,6 +639,8 @@ public class PieceShapeLibrarySelector : MonoBehaviour
                 continue;
             if (!string.IsNullOrEmpty(excludeTrailingId) &&
                 GetTrailingId(shapes[s].name) == excludeTrailingId)
+                continue;
+            if (!MoreSettingsStore.FluidSystem && PieceShape.TryGetFluidPieceKind(shapes[s], out _))
                 continue;
 
             int w = lib.GetWeight(s);
@@ -487,6 +715,8 @@ public class PieceShapeLibrarySelector : MonoBehaviour
 
     public void NotifyBeforeLock(TetrisBoard board, PieceShape lockingShape, int originX, int originY)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
         if (board == null || lockingShape == null)
             return;
 
@@ -505,6 +735,16 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         return FindSlimeEffectIn(testLibraries);
     }
 
+    /// <summary>取任一已配置库上的硫方怪特殊效果。</summary>
+    public SulfurMonsterSpecialEffect FindSulfurMonsterEffect()
+    {
+        EnsureReady();
+        SulfurMonsterSpecialEffect found = FindSulfurMonsterEffectIn(libraries);
+        if (found != null)
+            return found;
+        return FindSulfurMonsterEffectIn(testLibraries);
+    }
+
     private static SlimeBlockSpecialEffect FindSlimeEffectIn(PieceShapeLibrary[] libs)
     {
         if (libs == null)
@@ -521,12 +761,43 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         return null;
     }
 
+    private static SulfurMonsterSpecialEffect FindSulfurMonsterEffectIn(PieceShapeLibrary[] libs)
+    {
+        if (libs == null)
+            return null;
+
+        for (int i = 0; i < libs.Length; i++)
+        {
+            if (libs[i] != null &&
+                libs[i].TryGetEffect(out SulfurMonsterSpecialEffect sulfur) &&
+                sulfur != null)
+                return sulfur;
+        }
+
+        return null;
+    }
+
     public void NotifyAfterBoardChanged(TetrisBoard board)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
         if (board == null)
             return;
 
         ForEachUniqueConfiguredLibrary(lib => lib.NotifyAfterBoardChanged(board));
+    }
+
+    /// <summary>遍历正式库 + 测试库（引用去重）。</summary>
+    public void CollectConfiguredLibraries(List<PieceShapeLibrary> dst)
+    {
+        if (dst == null)
+            return;
+
+        dst.Clear();
+        EnsureReady();
+        var seen = new HashSet<PieceShapeLibrary>();
+        AppendUniqueLibraries(libraries, seen, lib => dst.Add(lib));
+        AppendUniqueLibraries(testLibraries, seen, lib => dst.Add(lib));
     }
 
     /// <summary>遍历正式库 + 测试库（引用去重）。</summary>
@@ -565,6 +836,9 @@ public class PieceShapeLibrarySelector : MonoBehaviour
 
         RecordDrawnHistory(drawn);
 
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         PieceShapeLibrary library = drawn.sourceLibrary;
         if (library != null)
             library.NotifyShapeDrawn(drawn, this);
@@ -577,18 +851,39 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         if (_readyFollowUps.Count == 0)
             AdvanceFollowUps();
 
-        if (_readyFollowUps.Count == 0)
-            return null;
+        while (_readyFollowUps.Count > 0)
+        {
+            int last = _readyFollowUps.Count - 1;
+            PieceShape shape = _readyFollowUps[last];
+            _readyFollowUps.RemoveAt(last);
 
-        int last = _readyFollowUps.Count - 1;
-        PieceShape shape = _readyFollowUps[last];
-        _readyFollowUps.RemoveAt(last);
-        return shape;
+            if (!MoreSettingsStore.FluidSystem && PieceShape.TryGetFluidPieceKind(shape, out _))
+                continue;
+
+            return shape;
+        }
+
+        return null;
     }
 
     /// <summary>预览：已就绪的跟随，或下一抽就会到期的跟随。</summary>
     public PieceShape PeekNextFollowUp()
     {
+        if (!MoreSettingsStore.FluidSystem)
+        {
+            for (int i = _readyFollowUps.Count - 1; i >= 0; i--)
+            {
+                PieceShape ready = _readyFollowUps[i];
+                if (ready != null && !PieceShape.TryGetFluidPieceKind(ready, out _))
+                    return ready;
+            }
+
+            PieceShape imminent = PeekImminentFollowUp();
+            if (imminent != null && !PieceShape.TryGetFluidPieceKind(imminent, out _))
+                return imminent;
+            return null;
+        }
+
         if (_readyFollowUps.Count > 0)
             return _readyFollowUps[_readyFollowUps.Count - 1];
         return PeekImminentFollowUp();
@@ -667,6 +962,15 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         RollLavaInArray(testLibraries, seenLava);
     }
 
+    /// <summary>将所有水效果的本局水色与群系 ID 设为同一值（群系切换用）。</summary>
+    public void ApplyWaterSessionTintToAll(Color color, string tintId)
+    {
+        EnsureReady();
+        var seen = new HashSet<WaterSpecialEffect>();
+        ApplyWaterTintInArray(libraries, seen, color, tintId);
+        ApplyWaterTintInArray(testLibraries, seen, color, tintId);
+    }
+
     private static void RollLavaInArray(PieceShapeLibrary[] libs, HashSet<LavaSpecialEffect> seen)
     {
         if (libs == null)
@@ -703,8 +1007,36 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         }
     }
 
+    private static void ApplyWaterTintInArray(
+        PieceShapeLibrary[] libs,
+        HashSet<WaterSpecialEffect> seen,
+        Color color,
+        string tintId)
+    {
+        if (libs == null)
+            return;
+
+        for (int i = 0; i < libs.Length; i++)
+        {
+            PieceShapeLibrary library = libs[i];
+            if (library == null || !library.TryGetEffect(out WaterSpecialEffect water) || water == null)
+                continue;
+
+            if (!seen.Add(water))
+                continue;
+
+            water.ApplySessionTint(color, tintId);
+        }
+    }
+
+    /// <summary>
+    /// 下落碎玻璃（特殊效果接口的一部分；关闭「启用方块特殊效果」时不执行）。
+    /// </summary>
     public void BreakGlassAlongFall(TetrisBoard board, PieceShape shape, int originX, int originY)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         GlassPieceEffect glass = FindGlassEffect();
         if (glass == null || board == null || shape == null)
             return;
@@ -717,6 +1049,9 @@ public class PieceShapeLibrarySelector : MonoBehaviour
     /// <summary>打碎落点格与四邻玻璃（锁定落稳后补碎用）。</summary>
     public void BreakGlassAffectedByLock(TetrisBoard board, PieceShape shape, int originX, int originY)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         GlassPieceEffect glass = FindGlassEffect();
         if (glass == null || board == null || shape == null)
             return;
@@ -733,6 +1068,9 @@ public class PieceShapeLibrarySelector : MonoBehaviour
         int fromY,
         int toY)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         GlassPieceEffect glass = FindGlassEffect();
         if (glass == null || board == null || shape == null)
             return;

@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: water
   m_EditorClassIdentifier: 
   libraryName: water
+  chineseDisplayName: 水
   libraryTag: 
-  libraryWeight: 1
+  libraryWeight: 0.3
   isSolidEntity: 1
   isCombustible: 0
   pieceSprite: {fileID: -2022359857, guid: f646f5dc730513e42858eb56b01a21e1, type: 3}

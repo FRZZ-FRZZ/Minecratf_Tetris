@@ -22,6 +22,11 @@ public class GameControlButton : MonoBehaviour
         [InspectorName("切换OreUI显示")] ToggleOreuiVisibility = 9,
         [InspectorName("成就")] ToggleAchievements = 10,
         [InspectorName("退出成就墙")] CloseAchievements = 11,
+        [InspectorName("音量设置")] ToggleVolumeSettings = 12,
+        [InspectorName("返回设置")] BackToSettings = 13,
+        [InspectorName("重新开始(结算本局)")] RestartMatch = 14,
+        [InspectorName("更多设置")] ToggleMoreSettings = 15,
+        [InspectorName("逆时针旋转")] RotateCounterClockwise = 16,
     }
 
     [Header("绑定")]
@@ -80,20 +85,21 @@ public class GameControlButton : MonoBehaviour
         if (camera == null)
             return;
 
-        for (int i = 0; i < Input.touchCount; i++)
-        {
-            Touch touch = Input.GetTouch(i);
-            if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
-                ReleasePointer(touch.fingerId);
-        }
-
+        // 同一帧可能同时有 Began+Ended（轻点）。必须先按下再抬起，否则抬起被丢掉、或轻点从未落到方块。
         for (int i = 0; i < Input.touchCount; i++)
         {
             Touch touch = Input.GetTouch(i);
             if (touch.phase == TouchPhase.Began)
                 BeginPointer(camera, touch.fingerId, touch.position);
-            else if (touch.phase == TouchPhase.Moved)
+            else if (touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary)
                 CheckPointerMovedOff(camera, touch.fingerId, touch.position);
+        }
+
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch touch = Input.GetTouch(i);
+            if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                ReleasePointer(touch.fingerId);
         }
 
         if (Input.touchCount > 0)
@@ -221,7 +227,9 @@ public class GameControlButton : MonoBehaviour
         type == ActionType.ToggleLayoutEdit ||
         type == ActionType.ToggleSettings ||
         type == ActionType.ToggleAchievements ||
-        type == ActionType.ToggleOreuiVisibility;
+        type == ActionType.ToggleOreuiVisibility ||
+        type == ActionType.ToggleVolumeSettings ||
+        type == ActionType.ToggleMoreSettings;
 
     private static void UnregisterAllPointersFor(GameControlButton button)
     {
@@ -255,6 +263,14 @@ public class GameControlButton : MonoBehaviour
         if (action == ActionType.CloseAchievements && !AchievementViewMode.IsOpen)
             return false;
 
+        if (action == ActionType.BackToSettings &&
+            !VolumeSettingsMode.IsOpen &&
+            !MoreSettingsMode.IsOpen)
+            return false;
+
+        if (action == ActionType.RestartMatch && !SettingsMode.IsOpen)
+            return false;
+
         if (ShouldIgnoreGameplayInput())
             return false;
 
@@ -285,6 +301,22 @@ public class GameControlButton : MonoBehaviour
             return true;
         }
 
+        if (action == ActionType.ToggleVolumeSettings)
+        {
+            _toggleArmed = true;
+            _layoutResetTriggered = false;
+            _toggleHoldTime = 0f;
+            return true;
+        }
+
+        if (action == ActionType.ToggleMoreSettings)
+        {
+            _toggleArmed = true;
+            _layoutResetTriggered = false;
+            _toggleHoldTime = 0f;
+            return true;
+        }
+
         if (action == ActionType.ToggleOreuiVisibility)
         {
             if (!LayoutEditMode.IsEditing)
@@ -299,6 +331,12 @@ public class GameControlButton : MonoBehaviour
             return true;
 
         if (action == ActionType.CloseAchievements)
+            return true;
+
+        if (action == ActionType.BackToSettings)
+            return true;
+
+        if (action == ActionType.RestartMatch)
             return true;
 
         Press();
@@ -361,6 +399,24 @@ public class GameControlButton : MonoBehaviour
             return;
         }
 
+        if (_toggleArmed && action == ActionType.ToggleVolumeSettings)
+        {
+            ClearToggleArm();
+            VolumeSettingsMode.Toggle();
+            RefreshToggleVolumeSettingsVisual();
+            RestoreVisual();
+            return;
+        }
+
+        if (_toggleArmed && action == ActionType.ToggleMoreSettings)
+        {
+            ClearToggleArm();
+            MoreSettingsMode.Toggle();
+            RefreshToggleMoreSettingsVisual();
+            RestoreVisual();
+            return;
+        }
+
         if (_toggleArmed && action == ActionType.ToggleOreuiVisibility)
         {
             ClearToggleArm();
@@ -386,6 +442,28 @@ public class GameControlButton : MonoBehaviour
             return;
         }
 
+        if (action == ActionType.BackToSettings)
+        {
+            RestoreVisual();
+            VolumeSettingsCameraPan.EnsureInScene();
+            MoreSettingsCameraPan.EnsureInScene();
+            if (MoreSettingsMode.IsOpen)
+                MoreSettingsMode.SetOpen(false);
+            else if (VolumeSettingsMode.IsOpen)
+                VolumeSettingsMode.SetOpen(false);
+            if (!SettingsMode.IsOpen)
+                SettingsMode.SetOpen(true);
+            return;
+        }
+
+        if (action == ActionType.RestartMatch)
+        {
+            RestoreVisual();
+            Resolve();
+            gameController?.InputSettleAndRestart();
+            return;
+        }
+
         ClearToggleArm();
         ReleaseIfHeld();
         RestoreVisual();
@@ -403,6 +481,8 @@ public class GameControlButton : MonoBehaviour
             (action == ActionType.ToggleLayoutEdit ||
              action == ActionType.ToggleSettings ||
              action == ActionType.ToggleAchievements ||
+             action == ActionType.ToggleVolumeSettings ||
+             action == ActionType.ToggleMoreSettings ||
              action == ActionType.ToggleOreuiVisibility))
         {
             ClearToggleArm();
@@ -410,6 +490,8 @@ public class GameControlButton : MonoBehaviour
             RefreshToggleEditVisual();
             RefreshToggleSettingsVisual();
             RefreshToggleAchievementsVisual();
+            RefreshToggleVolumeSettingsVisual();
+            RefreshToggleMoreSettingsVisual();
             RefreshToggleOreuiVisual();
             return;
         }
@@ -425,6 +507,8 @@ public class GameControlButton : MonoBehaviour
         LayoutEditMode.OreuiVisibilityChanged += OnOreuiVisibilityChanged;
         SettingsMode.Changed += OnSettingsModeChanged;
         AchievementViewMode.Changed += OnAchievementViewModeChanged;
+        VolumeSettingsMode.Changed += OnVolumeSettingsModeChanged;
+        MoreSettingsMode.Changed += OnMoreSettingsModeChanged;
         RefreshLayoutEditOnlyVisibility();
     }
 
@@ -434,6 +518,8 @@ public class GameControlButton : MonoBehaviour
         LayoutEditMode.OreuiVisibilityChanged -= OnOreuiVisibilityChanged;
         SettingsMode.Changed -= OnSettingsModeChanged;
         AchievementViewMode.Changed -= OnAchievementViewModeChanged;
+        VolumeSettingsMode.Changed -= OnVolumeSettingsModeChanged;
+        MoreSettingsMode.Changed -= OnMoreSettingsModeChanged;
         UnregisterAllPointersFor(this);
         ClearToggleArm();
         ReleaseIfHeld();
@@ -442,6 +528,19 @@ public class GameControlButton : MonoBehaviour
 
     private void Awake()
     {
+        // Option 下常建名为 Volume 的按钮；未改功能时默认是硬降，点了不会开音量页
+        if (action != ActionType.ToggleVolumeSettings &&
+            string.Equals(gameObject.name, "Volume", System.StringComparison.OrdinalIgnoreCase))
+        {
+            action = ActionType.ToggleVolumeSettings;
+        }
+
+        if (action != ActionType.ToggleMoreSettings && IsMoreSettingsButtonName(gameObject.name))
+            action = ActionType.ToggleMoreSettings;
+
+        if (action != ActionType.RestartMatch && IsRestartButtonName(gameObject.name))
+            action = ActionType.RestartMatch;
+
         Resolve();
         CaptureNormalSpriteIfNeeded();
         CaptureIconBaseLocalScale();
@@ -449,6 +548,8 @@ public class GameControlButton : MonoBehaviour
         RefreshToggleEditVisual();
         RefreshToggleSettingsVisual();
         RefreshToggleAchievementsVisual();
+        RefreshToggleVolumeSettingsVisual();
+        RefreshToggleMoreSettingsVisual();
         RefreshLayoutEditOnlyVisibility();
     }
 
@@ -476,6 +577,8 @@ public class GameControlButton : MonoBehaviour
         RefreshToggleEditVisual();
         RefreshToggleSettingsVisual();
         RefreshToggleAchievementsVisual();
+        RefreshToggleVolumeSettingsVisual();
+        RefreshToggleMoreSettingsVisual();
         RefreshLayoutEditOnlyVisibility();
     }
 
@@ -502,8 +605,11 @@ public class GameControlButton : MonoBehaviour
             action == ActionType.ToggleLayoutEdit ||
             action == ActionType.ToggleSettings ||
             action == ActionType.ToggleAchievements ||
+            action == ActionType.ToggleVolumeSettings ||
+            action == ActionType.ToggleMoreSettings ||
             action == ActionType.CloseSettings ||
             action == ActionType.CloseAchievements ||
+            action == ActionType.BackToSettings ||
             action == ActionType.ToggleOreuiVisibility)
             return;
 
@@ -541,11 +647,23 @@ public class GameControlButton : MonoBehaviour
     private void OnSettingsModeChanged(bool _)
     {
         RefreshToggleSettingsVisual();
+        RefreshToggleVolumeSettingsVisual();
+        RefreshToggleMoreSettingsVisual();
     }
 
     private void OnAchievementViewModeChanged(bool _)
     {
         RefreshToggleAchievementsVisual();
+    }
+
+    private void OnVolumeSettingsModeChanged(bool _)
+    {
+        RefreshToggleVolumeSettingsVisual();
+    }
+
+    private void OnMoreSettingsModeChanged(bool _)
+    {
+        RefreshToggleMoreSettingsVisual();
     }
 
     private bool ShouldIgnoreGameplayInput()
@@ -560,6 +678,10 @@ public class GameControlButton : MonoBehaviour
         if (SettingsMode.IsOpen &&
             action != ActionType.ToggleSettings &&
             action != ActionType.CloseSettings &&
+            action != ActionType.ToggleVolumeSettings &&
+            action != ActionType.ToggleMoreSettings &&
+            action != ActionType.BackToSettings &&
+            action != ActionType.RestartMatch &&
             IsGameplayAction(action))
             return true;
         if (AchievementViewMode.IsOpen &&
@@ -574,6 +696,7 @@ public class GameControlButton : MonoBehaviour
         type == ActionType.MoveLeft ||
         type == ActionType.MoveRight ||
         type == ActionType.RotateClockwise ||
+        type == ActionType.RotateCounterClockwise ||
         type == ActionType.SoftDrop ||
         type == ActionType.HardDrop;
 
@@ -586,8 +709,12 @@ public class GameControlButton : MonoBehaviour
             action == ActionType.ToggleLayoutEdit ||
             action == ActionType.ToggleSettings ||
             action == ActionType.ToggleAchievements ||
+            action == ActionType.ToggleVolumeSettings ||
+            action == ActionType.ToggleMoreSettings ||
             action == ActionType.CloseSettings ||
             action == ActionType.CloseAchievements ||
+            action == ActionType.BackToSettings ||
+            action == ActionType.RestartMatch ||
             action == ActionType.ToggleOreuiVisibility)
             return;
 
@@ -607,6 +734,10 @@ public class GameControlButton : MonoBehaviour
                 break;
             case ActionType.RotateClockwise:
                 gameController.InputRotateCwPressed();
+                _held = true;
+                break;
+            case ActionType.RotateCounterClockwise:
+                gameController.InputRotateCcwPressed();
                 _held = true;
                 break;
             case ActionType.SoftDrop:
@@ -638,6 +769,9 @@ public class GameControlButton : MonoBehaviour
                 break;
             case ActionType.RotateClockwise:
                 gameController.InputRotateCwReleased();
+                break;
+            case ActionType.RotateCounterClockwise:
+                gameController.InputRotateCcwReleased();
                 break;
             case ActionType.SoftDrop:
                 gameController.InputSoftDropReleased();
@@ -690,6 +824,8 @@ public class GameControlButton : MonoBehaviour
         action == ActionType.ToggleSettings ||
         action == ActionType.ToggleLayoutEdit ||
         action == ActionType.ToggleAchievements ||
+        action == ActionType.ToggleVolumeSettings ||
+        action == ActionType.ToggleMoreSettings ||
         action == ActionType.ToggleOreuiVisibility;
 
     private void RefreshToggleVisualForAction()
@@ -701,6 +837,12 @@ public class GameControlButton : MonoBehaviour
                 break;
             case ActionType.ToggleAchievements:
                 RefreshToggleAchievementsVisual();
+                break;
+            case ActionType.ToggleVolumeSettings:
+                RefreshToggleVolumeSettingsVisual();
+                break;
+            case ActionType.ToggleMoreSettings:
+                RefreshToggleMoreSettingsVisual();
                 break;
             case ActionType.ToggleLayoutEdit:
                 RefreshToggleEditVisual();
@@ -821,6 +963,34 @@ public class GameControlButton : MonoBehaviour
             spriteRenderer.sprite = normalSprite;
     }
 
+    /// <summary>音量设置开启时，音量键保持按下贴图作为状态提示。</summary>
+    private void RefreshToggleVolumeSettingsVisual()
+    {
+        if (action != ActionType.ToggleVolumeSettings)
+            return;
+        if (spriteRenderer == null)
+            return;
+
+        if (VolumeSettingsMode.IsOpen && pressedSprite != null)
+            spriteRenderer.sprite = pressedSprite;
+        else if (normalSprite != null)
+            spriteRenderer.sprite = normalSprite;
+    }
+
+    /// <summary>更多设置开启时，更多设置键保持按下贴图作为状态提示。</summary>
+    private void RefreshToggleMoreSettingsVisual()
+    {
+        if (action != ActionType.ToggleMoreSettings)
+            return;
+        if (spriteRenderer == null)
+            return;
+
+        if (MoreSettingsMode.IsOpen && pressedSprite != null)
+            spriteRenderer.sprite = pressedSprite;
+        else if (normalSprite != null)
+            spriteRenderer.sprite = normalSprite;
+    }
+
     private Sprite GetLayoutEditPressedSprite()
     {
         ResolveLayoutEditButton();
@@ -896,6 +1066,26 @@ public class GameControlButton : MonoBehaviour
 
         if (normalSprite == null && spriteRenderer != null)
             normalSprite = spriteRenderer.sprite;
+    }
+
+    private static bool IsRestartButtonName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return false;
+
+        return string.Equals(name, "Restart", System.StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, "RestartMatch", System.StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, "重新开始", System.StringComparison.Ordinal);
+    }
+
+    private static bool IsMoreSettingsButtonName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return false;
+
+        return string.Equals(name, "MoreSettings", System.StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, "More", System.StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, "更多设置", System.StringComparison.Ordinal);
     }
 
     private void Resolve()

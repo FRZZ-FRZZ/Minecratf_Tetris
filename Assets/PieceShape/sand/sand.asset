@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: sand
   m_EditorClassIdentifier: 
   libraryName: sand
+  chineseDisplayName: 沙子
   libraryWeight: 0.25
   isSolidEntity: 1
   isCombustible: 0

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: sponge
+  m_EditorClassIdentifier: 
+  libraryName: sponge
+  chineseDisplayName: "\u6D77\u7EF5"
+  libraryTag: 
+  libraryWeight: 0.6
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 5b9ef099781cf36428ad766f1184e721, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 158d43c035d291248b7562b563a7b7ba, type: 3}
+  - {fileID: 8300000, guid: fc1a80307c0840244aefda944a571ed7, type: 3}
+  - {fileID: 8300000, guid: 251853b9aeb2c0d4b95776c764772b32, type: 3}
+  - {fileID: 8300000, guid: 434184a87b538094cbd4d94980b81554, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 8bd402ab145480c4fb8946e6d9f316a1, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 765de5d23050ccc458bd0d6b5dd1946e, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 4ddf7587b4799ed49b279615fdfa1d9b, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: e31caae5c43633b4884386b0c07788eb, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 53c42e8b908f3d5439b05f148d5e6b6e, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 0dfb1d9b421f1634a9f1a7c97acf85d3, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 71f65229bc34fad43a3a56d89183b063, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: 46b6c29016616844fb746f0acd7dff68, type: 3}
+    weight: 1
+  shapeJsonAssets: []

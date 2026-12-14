@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: lava
   m_EditorClassIdentifier: 
   libraryName: lava
+  chineseDisplayName: 岩浆
   libraryTag: 
-  libraryWeight: 1
+  libraryWeight: 0.3
   isSolidEntity: 1
   isCombustible: 0
   pieceSprite: {fileID: 21300000, guid: 49508bc2caede6d41ab1bd840403dca1, type: 3}

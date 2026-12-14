@@ -28,7 +28,7 @@ public static class AchievementAssetMenu
     private static void CreateUniqueLineClearUnlockCondition() =>
         Create<UniqueLineClearAchievementUnlockCondition>("UniqueLineClearAchievementUnlockCondition");
 
-    [MenuItem(Root + "形状库标签场上解锁条件", false, 6)]
+    [MenuItem(Root + "标签贴图场上解锁条件", false, 6)]
     private static void CreateLibraryTagOnBoardUnlockCondition() =>
         Create<LibraryTagOnBoardAchievementUnlockCondition>("LibraryTagOnBoardAchievementUnlockCondition");
 
@@ -40,7 +40,82 @@ public static class AchievementAssetMenu
     private static void CreateWaterTintLockUnlockCondition() =>
         Create<WaterTintLockAchievementUnlockCondition>("WaterTintLockAchievementUnlockCondition");
 
-    [MenuItem(Root + "同步全部解锁条件绑定", false, 20)]
+    [MenuItem(Root + "史莱姆被吞噬解锁条件", false, 9)]
+    private static void CreateSlimeDevouredUnlockCondition() =>
+        Create<SlimeDevouredAchievementUnlockCondition>("SlimeDevouredAchievementUnlockCondition");
+
+    [MenuItem(Root + "硫方怪吞噬解锁条件", false, 10)]
+    private static void CreateSulfurDevourUnlockCondition() =>
+        Create<SulfurDevourAchievementUnlockCondition>("SulfurDevourAchievementUnlockCondition");
+
+    [MenuItem(Root + "天气持续解锁条件", false, 11)]
+    private static void CreateWeatherHoldUnlockCondition() =>
+        Create<WeatherHoldAchievementUnlockCondition>("WeatherHoldAchievementUnlockCondition");
+
+    [MenuItem(Root + "打雷解锁条件", false, 12)]
+    private static void CreateLightningStrikeUnlockCondition() =>
+        Create<LightningStrikeAchievementUnlockCondition>("LightningStrikeAchievementUnlockCondition");
+
+    [MenuItem(Root + "铁砧砸穿解锁条件", false, 13)]
+    private static void CreateAnvilSmashUnlockCondition() =>
+        Create<AnvilSmashAchievementUnlockCondition>("AnvilSmashAchievementUnlockCondition");
+
+    [MenuItem(Root + "铁砧落坚固块解锁条件", false, 14)]
+    private static void CreateAnvilIndestructibleLandUnlockCondition() =>
+        Create<AnvilIndestructibleLandAchievementUnlockCondition>(
+            "AnvilIndestructibleLandAchievementUnlockCondition");
+
+    [MenuItem(Root + "禁用全部形状后硬降解锁条件", false, 15)]
+    private static void CreateAllShapesDisabledLockUnlockCondition() =>
+        Create<AllShapesDisabledLockAchievementUnlockCondition>(
+            "AllShapesDisabledLockAchievementUnlockCondition");
+
+    [MenuItem(Root + "水熔岩成黑曜石解锁条件", false, 16)]
+    private static void CreateLavaWaterObsidianUnlockCondition() =>
+        Create<LavaWaterObsidianAchievementUnlockCondition>(
+            "LavaWaterObsidianAchievementUnlockCondition");
+
+    [MenuItem(Root + "无旋转达分解锁条件", false, 17)]
+    private static void CreateNoRotateScoreUnlockCondition() =>
+        Create<NoRotateScoreAchievementUnlockCondition>(
+            "NoRotateScoreAchievementUnlockCondition");
+
+    [MenuItem(Root + "玻璃胃解锁条件", false, 18)]
+    private static void CreateGlassDevourLineClearUnlockCondition() =>
+        Create<GlassDevourLineClearAchievementUnlockCondition>(
+            "GlassDevourLineClearAchievementUnlockCondition");
+
+    [MenuItem(Root + "脚手架塌落消行解锁条件", false, 19)]
+    private static void CreateScaffoldingCollapseLineClearUnlockCondition() =>
+        Create<ScaffoldingCollapseLineClearAchievementUnlockCondition>(
+            "ScaffoldingCollapseLineClearAchievementUnlockCondition");
+
+    [MenuItem(Root + "海绵吸水解锁条件", false, 20)]
+    private static void CreateSpongeWetUnlockCondition() =>
+        Create<SpongeWetAchievementUnlockCondition>(
+            "SpongeWetAchievementUnlockCondition");
+
+    [MenuItem(Root + "沙尘暴解锁条件", false, 21)]
+    private static void CreateSandFallLineClearUnlockCondition() =>
+        Create<SandFallLineClearAchievementUnlockCondition>(
+            "SandFallLineClearAchievementUnlockCondition");
+
+    [MenuItem(Root + "命令方块锁定解锁条件", false, 22)]
+    private static void CreateCommandBlockLockUnlockCondition() =>
+        Create<CommandBlockLockAchievementUnlockCondition>(
+            "CommandBlockLockAchievementUnlockCondition");
+
+    [MenuItem(Root + "命令方块生成消行解锁条件", false, 23)]
+    private static void CreateCommandBlockSpawnLineClearUnlockCondition() =>
+        Create<CommandBlockSpawnLineClearAchievementUnlockCondition>(
+            "CommandBlockSpawnLineClearAchievementUnlockCondition");
+
+    [MenuItem(Root + "命令方块双倍效率解锁条件", false, 24)]
+    private static void CreateCommandBlockRedstoneBoostUnlockCondition() =>
+        Create<CommandBlockRedstoneBoostAchievementUnlockCondition>(
+            "CommandBlockRedstoneBoostAchievementUnlockCondition");
+
+    [MenuItem(Root + "同步全部解锁条件绑定", false, 30)]
     private static void SyncAllUnlockConditionBindings()
     {
         int count = AchievementImportUtility.SyncAllDefinitionUnlockConditions();

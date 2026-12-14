@@ -39,6 +39,7 @@ public class NextPiecePreview : MonoBehaviour
 
         display.EnsureCells();
         display.ClampPivot();
+        CactusSpecialEffect.EnsureSandFoot(display);
         _shown = display;
 
         Sprite staticSprite = display.stampedSprite != null
@@ -106,6 +107,35 @@ public class NextPiecePreview : MonoBehaviour
                 _cells.Add(sr);
             }
         }
+
+        if (display.sandFootLocalY != null)
+        {
+            Sprite sandSprite = CactusSpecialEffect.ResolveSandSprite(display, staticSprite);
+            int n = Mathf.Min(display.sandFootLocalY.Length, PieceShape.Size);
+            for (int lx = 0; lx < n; lx++)
+            {
+                int ly = display.sandFootLocalY[lx];
+                if (ly == int.MinValue)
+                    continue;
+
+                var go = new GameObject($"NextSand_{lx}_{ly}");
+                go.transform.SetParent(_root, false);
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = sortingOrderBase + (PieceShape.Size - ly);
+                sr.maskInteraction = SpriteMaskInteraction.None;
+                sr.sprite = sandSprite;
+
+                Vector3 anchor = new Vector3(
+                    (lx - centerX) * cellSize,
+                    (ly - centerY) * cellSize,
+                    0f);
+                TetrisBoard.FitToCellCenteredAt(sr, cellSize, anchor);
+                _cells.Add(sr);
+            }
+        }
     }
 
     public void Clear()
@@ -118,6 +148,36 @@ public class NextPiecePreview : MonoBehaviour
 
         _cells.Clear();
         _shown = null;
+    }
+
+    /// <summary>群系切换时就地更新预览水色与 tintId（不重建格子）。</summary>
+    public void ApplyWaterBiomeTint(Color color, string tintId)
+    {
+        if (_shown == null)
+            return;
+
+        if (!string.Equals(_shown.effectId, PieceShape.EffectWater, System.StringComparison.Ordinal) &&
+            (_shown.sourceLibrary == null || !_shown.sourceLibrary.TryGetEffect<WaterSpecialEffect>(out _)))
+            return;
+
+        _shown.animatedGrayscaleTintColor = color;
+        _shown.animatedGrayscaleTintId = tintId;
+        _shown.useAnimatedGrayscaleTint = true;
+
+        for (int i = 0; i < _cells.Count; i++)
+        {
+            SpriteRenderer root = _cells[i];
+            if (root == null)
+                continue;
+
+            Transform content = root.transform.Find(MaskedSpriteCellVisual.ContentChildName);
+            if (content == null)
+                continue;
+
+            SpriteRenderer contentSr = content.GetComponent<SpriteRenderer>();
+            if (contentSr != null)
+                GrayscaleTintSprite.Apply(contentSr, color);
+        }
     }
 
     private void EnsureRoot()
@@ -158,6 +218,21 @@ public class NextPiecePreview : MonoBehaviour
                 if (x > maxX) maxX = x;
                 if (y < minY) minY = y;
                 if (y > maxY) maxY = y;
+            }
+        }
+
+        if (shape.sandFootLocalY != null)
+        {
+            int n = Mathf.Min(shape.sandFootLocalY.Length, PieceShape.Size);
+            for (int x = 0; x < n; x++)
+            {
+                int foot = shape.sandFootLocalY[x];
+                if (foot == int.MinValue)
+                    continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (foot < minY) minY = foot;
+                if (foot > maxY) maxY = foot;
             }
         }
 

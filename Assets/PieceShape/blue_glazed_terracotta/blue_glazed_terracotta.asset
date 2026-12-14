@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: blue_glazed_terracotta
   m_EditorClassIdentifier: 
   libraryName: blue_glazed_terracotta
+  chineseDisplayName: 蓝色带釉陶瓦
   libraryWeight: 0.3
   isSolidEntity: 1
   isCombustible: 0

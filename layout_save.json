@@ -1,0 +1,24 @@
+{
+    "oreuiVisibleConfigured": true,
+    "oreuiVisible": true,
+    "positions": [
+        {
+            "key": "GameUI/Right/Oreui2|Oreui",
+            "x": -1.3635649681091309,
+            "y": -1.6372056007385255,
+            "z": 0.0
+        },
+        {
+            "key": "GameUI/Right/Oreui1|Oreui",
+            "x": -3.691287040710449,
+            "y": -1.6829414367675782,
+            "z": 0.0
+        },
+        {
+            "key": "GameUI/Left/Oreui",
+            "x": -1.6143391132354737,
+            "y": -1.5,
+            "z": 0.0
+        }
+    ]
+}

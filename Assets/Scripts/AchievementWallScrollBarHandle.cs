@@ -27,7 +27,7 @@ public class AchievementWallScrollBarHandle : MonoBehaviour
 
     private void OnMouseDown()
     {
-        if (owner == null || !AchievementViewMode.IsOpen)
+        if (owner == null || !owner.AcceptsPointer)
             return;
 
         Vector3 world = ResolveWorldPoint();
@@ -39,7 +39,7 @@ public class AchievementWallScrollBarHandle : MonoBehaviour
 
     private void OnMouseDrag()
     {
-        if (owner == null || kind != HandleKind.Thumb)
+        if (owner == null || !owner.AcceptsPointer || kind != HandleKind.Thumb)
             return;
 
         owner.NotifyScrollbarDrag(ResolveWorldPoint());

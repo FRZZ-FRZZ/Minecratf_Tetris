@@ -17,5 +17,7 @@ MonoBehaviour:
   description: "\u53EF\u4EE5\u64AD\u653EBad Apple\uFF08"
   icon: {fileID: 21300000, guid: 9c05df6c1bfc5fb4f856f706791b1f75, type: 3}
   iconAnimFps: 10
+  hideWhenLocked: 0
   embeddedGifBytes: 
+  embeddedSpriteSheetFrames: []
   unlockCondition: {fileID: 11400000, guid: a7b8c9d0e1f2478890abcdef12345678, type: 2}

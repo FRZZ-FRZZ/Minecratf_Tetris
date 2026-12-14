@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3269b1dcf1d0f594f90fea0a35a5f4eb, type: 3}
+  m_Name: GlassRandomSprite
+  m_EditorClassIdentifier: 
+  sprites:
+  - {fileID: 21300000, guid: 38600b788940dec42a3b87a158c1cd85, type: 3}
+  - {fileID: 21300000, guid: 26b7dd80345dd1e42b7c6b5268369324, type: 3}
+  - {fileID: 21300000, guid: 3e4ed7703670dbc47bee7978a5665888, type: 3}
+  - {fileID: 21300000, guid: b6d02201996744f4089b542ff7697287, type: 3}
+  - {fileID: 21300000, guid: 122ce5558757fca43a9d6d058215f267, type: 3}
+  - {fileID: 21300000, guid: ac9a2e258c988fa41b1bb37b0cfa1ec0, type: 3}
+  - {fileID: 21300000, guid: 3dabce09c1fc84b4cae3a21dd0516f1d, type: 3}
+  - {fileID: 21300000, guid: ef07db509bcf8a14babe1aec195d2096, type: 3}
+  - {fileID: 21300000, guid: b40513fbdfc664143ab790b6fb4c5d61, type: 3}
+  - {fileID: 21300000, guid: 911d3c0330e3430488914faf6ec0db06, type: 3}
+  - {fileID: 21300000, guid: 2cd523c4793b1c945b61f49b00cc53c4, type: 3}
+  - {fileID: 21300000, guid: 1108e1862cbc0ed4ab074232d264a233, type: 3}
+  - {fileID: 21300000, guid: ccc872d1468c0aa49bc7bcf29e8ddbcb, type: 3}
+  - {fileID: 21300000, guid: e8afb5d3c025c2c4294c9ad394a6e19a, type: 3}
+  - {fileID: 21300000, guid: cca72215aded18647a6514c00e4652b9, type: 3}
+  favoredSprite: {fileID: 21300000, guid: 122ce5558757fca43a9d6d058215f267, type: 3}

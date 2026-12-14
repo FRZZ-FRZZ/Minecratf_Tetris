@@ -88,6 +88,17 @@ public class SfxController : MonoBehaviour
         ApplyVolume();
     }
 
+    /// <summary>开屏预加载：消行等常用音效。</summary>
+    public void CollectWarmupClips(List<AudioClip> dst)
+    {
+        if (dst == null)
+            return;
+        if (lineClearSingleSfx != null)
+            dst.Add(lineClearSingleSfx);
+        if (lineClearMultiSfx != null)
+            dst.Add(lineClearMultiSfx);
+    }
+
     private static void ConfigureSource(AudioSource source)
     {
         if (source == null)

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: command_block
+  m_EditorClassIdentifier: 
+  libraryName: command_block
+  chineseDisplayName: "\u547D\u4EE4\u65B9\u5757"
+  libraryTag: 
+  libraryWeight: 0.2
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 61c5f12731c9cdf4e9d73cf8bc6feffa, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 2bfcdc8ac1fbe6a4da6f7d1f512dea0c, type: 3}
+  - {fileID: 8300000, guid: 4ae9c7c97d4960147b969c2445081118, type: 3}
+  - {fileID: 8300000, guid: fe4cae681a3e8284586f451ff928ddfb, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 50c02c65679c35d4d8e2b069c0eaf820, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: a4f82914e5067aa4195a1dec36bc89ed, type: 3}
+    weight: 2
+  shapeJsonAssets: []

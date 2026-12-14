@@ -30,6 +30,9 @@ public class LockCameraImpulse : MonoBehaviour
     /// <summary>触发一次锁定冲击；播放中再次调用会叠加强度并重播。</summary>
     public void Play()
     {
+        if (!MoreSettingsStore.LockCameraImpulse)
+            return;
+
         if (!EnsureCamera())
             return;
 

@@ -4,6 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// 成就墙：按成就表实例化条目预制体，垂直排列成一列。
+/// 游戏开始时预加载列表，打开成就墙时复用，减轻首次卡顿。
 /// </summary>
 [AddComponentMenu("Tetris/Achievement Wall View")]
 public class AchievementWallView : MonoBehaviour
@@ -72,8 +73,7 @@ public class AchievementWallView : MonoBehaviour
     private void Start()
     {
         SubscribeAchievementSystem();
-        if (AchievementViewMode.IsOpen)
-            EnsureList();
+        PreloadWall();
     }
 
     private void OnAchievementViewModeChanged(bool open)
@@ -87,7 +87,11 @@ public class AchievementWallView : MonoBehaviour
         if (open)
             ScheduleClearListAfterSettingsPan();
         else
+        {
             CancelScheduledClearList();
+            // 设置态可能清过列表：退出后再预加载，保证下次进成就墙免卡顿
+            PreloadWall();
+        }
     }
 
     private void ScheduleClearListAfterSettingsPan()
@@ -157,7 +161,9 @@ public class AchievementWallView : MonoBehaviour
 
     private void OnAchievementUnlockStateChanged()
     {
-        RefreshUnlockedVisuals();
+        // 开着墙，或已预加载：整表重建（含 HideWhenLocked 新出现条目）
+        if (AchievementViewMode.IsOpen || _spawnedItems.Count > 0)
+            RebuildWallFromCatalog();
     }
 
     private void RefreshUnlockedVisuals()
@@ -169,17 +175,32 @@ public class AchievementWallView : MonoBehaviour
         if (achievementSystem == null)
             return;
 
-        for (int i = 0; i < _spawnedItems.Count; i++)
+        // 解锁状态变化时：半透明只用于「允许显示的未解锁」；隐藏类成就应被移出列表
+        for (int i = _spawnedItems.Count - 1; i >= 0; i--)
         {
             GameObject instance = _spawnedItems[i];
             if (instance == null)
+            {
+                _spawnedItems.RemoveAt(i);
                 continue;
+            }
 
             AchievementWallItem item = instance.GetComponent<AchievementWallItem>();
             if (item == null)
                 item = instance.GetComponentInChildren<AchievementWallItem>(true);
-            if (item != null)
-                RefreshWallItem(instance, item);
+            if (item == null)
+                continue;
+
+            if (item.HasDefinition &&
+                !achievementSystem.ShouldShowOnWall(item.BoundDefinition, unlockedOnly))
+            {
+                _spawnedItems.RemoveAt(i);
+                instance.SetActive(false);
+                DestroyImmediate(instance);
+                continue;
+            }
+
+            RefreshWallItem(instance, item);
         }
     }
 
@@ -241,31 +262,80 @@ public class AchievementWallView : MonoBehaviour
         }
     }
 
-    /// <summary>打开成就墙时确保列表存在；已有 Content 子物体则保留，不销毁。</summary>
-    public void EnsureList()
+    /// <summary>游戏开始时预加载：实例化成就墙条目，避免首次打开卡顿。</summary>
+    public void PreloadWall()
     {
         Resolve();
         ApplyListTransform();
         PruneSpawnedItems();
-
-        if (_spawnedItems.Count == 0)
-            AdoptExistingContentChildren();
-
         if (_spawnedItems.Count == 0)
             BuildList();
         else
-        {
             RefreshUnlockedVisuals();
-            if (listScroll != null)
-                listScroll.RefreshAfterRebuild();
-        }
+    }
+
+    /// <summary>打开成就墙：重读 txt 后整表重建（含「未解锁时隐藏」刚变为已解锁的条目）。</summary>
+    public void EnsureList()
+    {
+        // 打开成就墙时重读 txt，便于玩家手动改 0/1 后立即生效
+        AchievementStore.Reload();
+        if (achievementSystem != null)
+            achievementSystem.ResyncUnlockStore();
+
+        Resolve();
+        ApplyListTransform();
+        // 必须整表重建：HideWhenLocked 成就在预加载时可能不在列表里，仅 Refresh 不会补出来
+        RebuildWallFromCatalog();
 
         if (listScroll != null && AchievementViewMode.IsOpen)
             listScroll.ScrollToTop();
     }
 
-    /// <summary>兼容旧调用：等同 EnsureList，不会在打开时清空列表。</summary>
+    /// <summary>兼容旧调用：等同 EnsureList。</summary>
     public void RebuildList() => EnsureList();
+
+    /// <summary>销毁全部条目后按 CollectForWall 重建。</summary>
+    private void RebuildWallFromCatalog()
+    {
+        Resolve();
+        ClearListCompletely();
+        BuildList();
+    }
+
+    private void SpawnWallItem(AchievementDefinition def)
+    {
+        if (def == null || itemPrefab == null || listRoot == null || achievementSystem == null)
+            return;
+        if (!achievementSystem.ShouldShowOnWall(def, unlockedOnly))
+            return;
+
+        GameObject instance = Instantiate(itemPrefab, listRoot);
+        instance.name = $"Achievement_{def.Id}";
+        _spawnedItems.Add(instance);
+
+        AchievementWallItem item = instance.GetComponent<AchievementWallItem>();
+        if (item == null)
+            item = instance.GetComponentInChildren<AchievementWallItem>(true);
+        if (item != null)
+        {
+            item.ApplyLockedStyle(lockedAlpha, hideDescriptionWhenLocked);
+            item.Bind(def, achievementSystem.IsUnlocked(def), achievementSystem);
+        }
+    }
+
+    private string ResolveSpawnedAchievementId(GameObject instance)
+    {
+        if (instance == null)
+            return null;
+
+        AchievementWallItem item = instance.GetComponent<AchievementWallItem>();
+        if (item == null)
+            item = instance.GetComponentInChildren<AchievementWallItem>(true);
+        if (item != null && item.HasDefinition)
+            return item.BoundDefinitionId;
+
+        return ParseAchievementId(instance.name);
+    }
 
     private void BuildList()
     {
@@ -283,28 +353,8 @@ public class AchievementWallView : MonoBehaviour
 
         var buffer = new List<AchievementDefinition>(32);
         achievementSystem.CollectForWall(buffer, unlockedOnly);
-        if (buffer.Count == 0)
-            return;
-
         for (int i = 0; i < buffer.Count; i++)
-        {
-            AchievementDefinition def = buffer[i];
-            if (def == null)
-                continue;
-
-            GameObject instance = Instantiate(itemPrefab, listRoot);
-            instance.name = $"Achievement_{def.Id}";
-            _spawnedItems.Add(instance);
-
-            AchievementWallItem item = instance.GetComponent<AchievementWallItem>();
-            if (item == null)
-                item = instance.GetComponentInChildren<AchievementWallItem>(true);
-            if (item != null)
-            {
-                item.ApplyLockedStyle(lockedAlpha, hideDescriptionWhenLocked);
-                item.Bind(def, achievementSystem.IsUnlocked(def), achievementSystem);
-            }
-        }
+            SpawnWallItem(buffer[i]);
 
         ResolveVerticalLayout();
         if (verticalLayout != null)
@@ -338,13 +388,32 @@ public class AchievementWallView : MonoBehaviour
 
     private void ClearList()
     {
+        ClearListCompletely();
+    }
+
+    private void ClearListCompletely()
+    {
         for (int i = _spawnedItems.Count - 1; i >= 0; i--)
         {
-            if (_spawnedItems[i] != null)
-                Destroy(_spawnedItems[i]);
+            GameObject go = _spawnedItems[i];
+            if (go == null)
+                continue;
+            // Destroy 延后到帧末；先隐藏并立刻销毁，避免同帧旧条目仍显示为「未解锁半透明」
+            go.SetActive(false);
+            DestroyImmediate(go);
         }
 
         _spawnedItems.Clear();
+
+        if (listRoot == null)
+            return;
+
+        while (listRoot.childCount > 0)
+        {
+            GameObject go = listRoot.GetChild(0).gameObject;
+            go.SetActive(false);
+            DestroyImmediate(go);
+        }
     }
 
     private void Resolve()

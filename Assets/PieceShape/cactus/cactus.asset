@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: cactus
+  m_EditorClassIdentifier: 
+  libraryName: cactus
+  chineseDisplayName: "\u4ED9\u4EBA\u638C"
+  libraryTag: 
+  libraryWeight: 0.7
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 286aa6a3b63a3774982ab2708cf30721, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 05d63ec92e6695a4588e4f546cf1c0b1, type: 3}
+  - {fileID: 8300000, guid: 1e558caa5a490ca4a9c321f9137fbb2a, type: 3}
+  - {fileID: 8300000, guid: 59fc83ebbd5580f46afae7d665597ee3, type: 3}
+  - {fileID: 8300000, guid: 004df7600e80a97488f3da275f9cb4f9, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 430b6ed4149f515408437fbc85fed534, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 90bff206e0093fc438f70eb2d6030453, type: 3}
+    weight: 10
+  - jsonAsset: {fileID: 4900000, guid: 14cdfa2a99ec15649a380539896965b1, type: 3}
+    weight: 19
+  - jsonAsset: {fileID: 4900000, guid: abeccdf08c333d64e980448704ca249a, type: 3}
+    weight: 19
+  - jsonAsset: {fileID: 4900000, guid: 1567b49ed07b21442a14faf2371ca788, type: 3}
+    weight: 2
+  shapeJsonAssets: []

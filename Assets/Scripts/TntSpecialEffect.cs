@@ -126,8 +126,61 @@ public class TntSpecialEffect : PieceEffect
             ? blastTable.PickPrimedSfx()
             : SfxController.PickRandom(primedSfxClips);
 
-    public bool IsExplosionImmuneCell(TetrisBoard board, int x, int y) =>
-        board != null && board.IsImmuneToExplosion(x, y, ExplosionImmuneLibraries);
+    public bool IsExplosionImmuneCell(TetrisBoard board, int x, int y)
+    {
+        if (board == null)
+            return false;
+        if (board.HasEffectTag(x, y, PieceShape.EffectAnvil))
+            return true;
+        if (NetheriteSpecialEffect.IsNetheriteCell(board, x, y))
+            return true;
+        if (CommandBlockSpecialEffect.IsCommandBlockCell(board, x, y))
+            return true;
+        return board.IsImmuneToExplosion(x, y, ExplosionImmuneLibraries);
+    }
+
+    /// <summary>尚未锁定的活动形状是否属于爆炸免疫（铁砧、下界合金、命令方块，或爆炸表里的免疫形状库）。</summary>
+    public bool IsExplosionImmuneShape(PieceShape shape)
+    {
+        if (shape == null)
+            return false;
+        if (AnvilSpecialEffect.IsAnvilShape(shape))
+            return true;
+        if (NetheriteSpecialEffect.IsNetheriteShape(shape))
+            return true;
+        if (CommandBlockSpecialEffect.IsCommandBlockShape(shape))
+            return true;
+
+        PieceShapeLibrary[] libraries = ExplosionImmuneLibraries;
+        if (libraries == null || libraries.Length == 0)
+            return false;
+
+        PieceShapeLibrary source = shape.sourceLibrary;
+        string libName = source != null ? source.LibraryName : string.Empty;
+        string effectId = !string.IsNullOrEmpty(shape.effectId)
+            ? shape.effectId
+            : (source != null ? source.EffectId : string.Empty);
+
+        for (int i = 0; i < libraries.Length; i++)
+        {
+            PieceShapeLibrary lib = libraries[i];
+            if (lib == null)
+                continue;
+            if (source != null && source == lib)
+                return true;
+            if (!string.IsNullOrEmpty(libName) &&
+                string.Equals(lib.LibraryName, libName, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            string libEffect = lib.EffectId;
+            if (!string.IsNullOrEmpty(libEffect) &&
+                !string.IsNullOrEmpty(effectId) &&
+                string.Equals(libEffect, effectId, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
 
     public void PlayExplodeSfx()
     {
@@ -140,7 +193,7 @@ public class TntSpecialEffect : PieceEffect
         if (explodeSfxClips == null || explodeSfxClips.Length == 0)
             return;
 
-        AudioController audio = Object.FindObjectOfType<AudioController>();
+        AudioController audio = AudioController.Instance;
         if (audio == null)
             return;
 

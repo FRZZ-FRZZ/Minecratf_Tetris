@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4916299768b27d24599e62bb9e8bc831, type: 3}
+  m_Name: double_efficiency
+  m_EditorClassIdentifier: 
+  achievementId: double_efficiency
+  title: "\u53CC\u500D\u6548\u7387"
+  description: "\u547D\u4EE4\u65B9\u5757\u7EA2\u77F3\u5145\u80FD"
+  icon: {fileID: -1369547640, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  iconAnimFps: 10
+  hideWhenLocked: 0
+  embeddedGifBytes: 
+  embeddedSpriteSheetFrames:
+  - {fileID: -257773200, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: -1369547640, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 37461626, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 936259320, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 259888179, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  - {fileID: 1736692566, guid: c22e84a672a13104a9f93ca501cd361f, type: 3}
+  unlockCondition: {fileID: 11400000, guid: c0a1b2c3d4e5f678901234567890ab23, type: 2}

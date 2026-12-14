@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: anvil
+  m_EditorClassIdentifier: 
+  libraryName: anvil
+  chineseDisplayName: "\u94C1\u7827"
+  libraryTag: 
+  libraryWeight: 0.3
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 964b323d093f9de42abcfa3c2016ccf5, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 60bc28c7d0847f04eb52bb870d7f4b8f, type: 3}
+  specialEffects:
+  - {fileID: 11400000, guid: 6de1accaf7180164db5f1a3725629e69, type: 2}
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: c9581ded93d40f4429a7d07d27b1b141, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: ac56ab51224614441adfde73e7223fea, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: fd0cab70e252d3e479f0c66b966f02fc, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 90ed73e86eb7c56438287235639bc87e, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 616b5adefcc70bd4b8f1309abdc209a7, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: dab3b692f73620140add186a03e192f8, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: f660ab1dd71e38f49b2a7b9ad78e948c, type: 3}
+    weight: 1
+  shapeJsonAssets: []

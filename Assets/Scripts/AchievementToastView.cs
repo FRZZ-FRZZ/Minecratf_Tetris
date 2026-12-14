@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 成就完成时弹出条：支持多条堆叠显示，以场景中放置的位置为落点（可跟随摄像机 Y，保持视口位置不变）。
+/// 成就完成时弹出条：支持多条堆叠显示，以场景中放置的位置为落点
+/// （可跟随摄像机 X/Y，设置/音量平移与开屏归位后仍保持视口位置）。
 /// </summary>
 [AddComponentMenu("Tetris/Achievement Toast View")]
 public class AchievementToastView : MonoBehaviour
@@ -37,7 +38,12 @@ public class AchievementToastView : MonoBehaviour
     [SerializeField] private float stackSpacing = 1.5f;
 
     [ChineseLabel("跟随摄像机Y")]
+    [Tooltip("设置/成就墙等 Y 平移时，弹窗保持相对视口位置")]
     [SerializeField] private bool followCameraY = true;
+
+    [ChineseLabel("跟随摄像机X")]
+    [Tooltip("音量设置等 X 平移时，弹窗保持相对视口位置")]
+    [SerializeField] private bool followCameraX = true;
 
     [ChineseLabel("锚点摄像机")]
     [SerializeField] private Camera anchorCamera;
@@ -130,7 +136,9 @@ public class AchievementToastView : MonoBehaviour
     private bool _hasRestLocalPos;
     private Vector3 _shownWorldPosition;
     private bool _hasShownWorldPosition;
+    private float _anchorCameraX;
     private float _anchorCameraY;
+    private bool _hasAnchorCameraX;
     private bool _hasAnchorCameraY;
     private GameObject _templatePanelInstance;
     private bool _ready;
@@ -151,15 +159,49 @@ public class AchievementToastView : MonoBehaviour
             HideAllImmediate();
     }
 
+    private void OnEnable()
+    {
+        Font.textureRebuilt += OnFontTextureRebuilt;
+    }
+
     private void OnDisable()
     {
+        Font.textureRebuilt -= OnFontTextureRebuilt;
         _isPlaying = false;
         StopAllCoroutines();
     }
 
+    private void OnFontTextureRebuilt(Font font)
+    {
+        if (font == null)
+            return;
+
+        for (int i = 0; i < _activeToasts.Count; i++)
+        {
+            ToastEntry entry = _activeToasts[i];
+            if (entry == null)
+                continue;
+            RefreshToastTextMesh(entry.Title, font);
+            RefreshToastTextMesh(entry.Description, font);
+        }
+
+        _clipMasksDirty = true;
+    }
+
+    private static void RefreshToastTextMesh(TextMesh textMesh, Font font)
+    {
+        if (textMesh == null || textMesh.font != font)
+            return;
+
+        string text = textMesh.text;
+        textMesh.text = string.Empty;
+        textMesh.text = text ?? string.Empty;
+        TextMeshPointFilter.Apply(textMesh);
+    }
+
     private void LateUpdate()
     {
-        if (followCameraY && _hasShownWorldPosition)
+        if ((followCameraX || followCameraY) && _hasShownWorldPosition)
             ApplyShownAnchorPosition();
 
         if (_clipMasksDirty)
@@ -180,7 +222,7 @@ public class AchievementToastView : MonoBehaviour
 
     public void Enqueue(AchievementDefinition definition)
     {
-        if (definition == null)
+        if (definition == null || !MoreSettingsStore.AchievementToast)
             return;
 
         EnsureReady();
@@ -200,6 +242,9 @@ public class AchievementToastView : MonoBehaviour
 
     public void Enqueue(string title, string description, Sprite icon)
     {
+        if (!MoreSettingsStore.AchievementToast)
+            return;
+
         EnsureReady();
 
         _queue.Enqueue(new ToastPayload
@@ -239,19 +284,53 @@ public class AchievementToastView : MonoBehaviour
     private void ApplyShownAnchorPosition()
     {
         CaptureShownWorldPositionOnce();
-        transform.position = _shownWorldPosition + Vector3.up * GetCameraYOffset();
+        Vector3 pos = _shownWorldPosition;
+        pos.x += GetCameraXOffset();
+        pos.y += GetCameraYOffset();
+        transform.position = pos;
     }
 
-    private float GetCameraYOffset()
+    private float GetCameraXOffset()
     {
-        if (!followCameraY || !_hasAnchorCameraY)
+        if (!followCameraX)
             return 0f;
 
         Camera cam = ResolveAnchorCamera();
         if (cam == null)
             return 0f;
 
-        return cam.transform.position.y - _anchorCameraY;
+        return cam.transform.position.x - ResolveAnchorCameraX(cam);
+    }
+
+    private float GetCameraYOffset()
+    {
+        if (!followCameraY)
+            return 0f;
+
+        Camera cam = ResolveAnchorCamera();
+        if (cam == null)
+            return 0f;
+
+        return cam.transform.position.y - ResolveAnchorCameraY(cam);
+    }
+
+    /// <summary>优先用开屏结束后锁定的游戏态摄像机基准，避免弹窗锚在开屏机位上。</summary>
+    private float ResolveAnchorCameraX(Camera cam)
+    {
+        if (UiCameraPanState.HasGameplayRestX)
+            return UiCameraPanState.GameplayRestX;
+        if (_hasAnchorCameraX)
+            return _anchorCameraX;
+        return cam.transform.position.x;
+    }
+
+    private float ResolveAnchorCameraY(Camera cam)
+    {
+        if (UiCameraPanState.HasGameplayRestY)
+            return UiCameraPanState.GameplayRestY;
+        if (_hasAnchorCameraY)
+            return _anchorCameraY;
+        return cam.transform.position.y;
     }
 
     private Camera ResolveAnchorCamera()
@@ -499,10 +578,8 @@ public class AchievementToastView : MonoBehaviour
 
     private void ApplyContent(ToastEntry entry, ToastPayload payload)
     {
-        if (entry.Title != null)
-            entry.Title.text = payload.Title;
-        if (entry.Description != null)
-            entry.Description.text = payload.Description;
+        ApplyToastText(entry.Title, payload.Title);
+        ApplyToastText(entry.Description, payload.Description);
 
         if (entry.Icon != null)
         {
@@ -529,6 +606,19 @@ public class AchievementToastView : MonoBehaviour
             entry.Background.enabled = true;
         SetTextEnabled(entry.Title, true);
         SetTextEnabled(entry.Description, true);
+    }
+
+    private static void ApplyToastText(TextMesh textMesh, string content)
+    {
+        if (textMesh == null)
+            return;
+
+        string text = content ?? string.Empty;
+        if (textMesh.font != null && !string.IsNullOrEmpty(text))
+            textMesh.font.RequestCharactersInTexture(text, textMesh.fontSize, textMesh.fontStyle);
+
+        textMesh.text = text;
+        TextMeshPointFilter.Apply(textMesh);
     }
 
     private void ApplyLayout(ToastEntry entry)
@@ -825,7 +915,13 @@ public class AchievementToastView : MonoBehaviour
         Camera cam = ResolveAnchorCamera();
         if (cam != null)
         {
-            _anchorCameraY = cam.transform.position.y;
+            _anchorCameraX = UiCameraPanState.HasGameplayRestX
+                ? UiCameraPanState.GameplayRestX
+                : cam.transform.position.x;
+            _anchorCameraY = UiCameraPanState.HasGameplayRestY
+                ? UiCameraPanState.GameplayRestY
+                : cam.transform.position.y;
+            _hasAnchorCameraX = true;
             _hasAnchorCameraY = true;
         }
 

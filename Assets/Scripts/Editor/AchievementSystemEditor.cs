@@ -171,10 +171,14 @@ public static class AchievementImportUtility
         if (string.IsNullOrEmpty(folder))
             return;
 
-        string[] condGuids = AssetDatabase.FindAssets("t:AchievementUnlockCondition", new[] { folder });
+        string[] condGuids = AssetDatabase.FindAssets("t:ScriptableObject", new[] { folder });
         for (int i = 0; i < condGuids.Length; i++)
         {
             string condPath = AssetDatabase.GUIDToAssetPath(condGuids[i]);
+            if (string.IsNullOrEmpty(condPath) ||
+                string.Equals(condPath, assetPath, StringComparison.OrdinalIgnoreCase))
+                continue;
+
             var condition = AssetDatabase.LoadAssetAtPath<AchievementUnlockCondition>(condPath);
             if (condition == null)
                 continue;

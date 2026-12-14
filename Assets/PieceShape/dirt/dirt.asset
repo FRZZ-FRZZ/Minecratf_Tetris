@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: dirt
   m_EditorClassIdentifier: 
   libraryName: dirt
+  chineseDisplayName: 泥土
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

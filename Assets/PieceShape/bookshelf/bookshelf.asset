@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: bookshelf
   m_EditorClassIdentifier: 
   libraryName: bookshelf
+  chineseDisplayName: 书架
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 1

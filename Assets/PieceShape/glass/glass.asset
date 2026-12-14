@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: glass
   m_EditorClassIdentifier: 
   libraryName: glass
+  chineseDisplayName: 玻璃
   libraryWeight: 1
   isSolidEntity: 0
   isCombustible: 0
@@ -23,6 +24,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 9034fe7c165b2be4db31e7f7029e56af, type: 3}
   specialEffects:
   - {fileID: 11400000, guid: e1a2b3c4d5e6f708192a3b4c5d6e7f80, type: 2}
+  - {fileID: 11400000, guid: 7f3e9a21c4b85d6e0a1f2b3c4d5e6f70, type: 2}
   specialEffect: {fileID: 0}
   shapeEntries:
   - jsonAsset: {fileID: 4900000, guid: e63d2c974afdc124aa9ad9e52b393201, type: 3}

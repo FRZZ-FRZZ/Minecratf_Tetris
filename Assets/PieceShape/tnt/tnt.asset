@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: tnt
   m_EditorClassIdentifier: 
   libraryName: tnt
+  chineseDisplayName: TNT
   libraryWeight: 0.5
   isSolidEntity: 1
   isCombustible: 0

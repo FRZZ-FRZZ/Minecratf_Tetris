@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: WaterSpecialEffect
   m_EditorClassIdentifier: 
   blockAnimation: {fileID: 11400000, guid: fb8c5630355137348a86dc88130d3395, type: 2}
-  flowRatePerStep: 64
+  flowRatePerStep: 256
   flowAmountPerStep: 8
   stepsPerTick: 1
   useGrayscaleTint: 1

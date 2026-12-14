@@ -1,9 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// 显示帧率设置（与流体/逻辑模拟频率分离）。
+/// 显示设置：帧率（不改 Screen 分辨率、不裁摄像机视口）。
 /// </summary>
 [AddComponentMenu("Tetris/Game Display Lock")]
+[DefaultExecutionOrder(-200)]
 public class GameDisplayLock : MonoBehaviour
 {
     [Header("显示帧率")]
@@ -11,50 +12,73 @@ public class GameDisplayLock : MonoBehaviour
     [SerializeField] private bool applyDisplayFrameRate = true;
 
     [ChineseLabel("不限显示帧率")]
-    [SerializeField] private bool uncappedFrameRate;
+    [SerializeField] private bool uncappedFrameRate = true;
 
     [ChineseLabel("目标帧率(0=屏幕刷新)")]
     [SerializeField, Min(0)] private int targetFrameRate;
 
     private void Awake()
     {
+        // 清除旧版 1920×1080 黑边适配留下的视口裁剪
+        RestoreFullViewport();
+
         if (applyDisplayFrameRate)
             ApplyDisplayFrameRate(targetFrameRate, uncappedFrameRate);
     }
 
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (hasFocus && applyDisplayFrameRate)
+            ApplyDisplayFrameRate(targetFrameRate, uncappedFrameRate);
+    }
+
     /// <summary>
-    /// 设置画面渲染帧率。uncapped 为 true 时不限帧；否则 targetFps≤0 时跟随屏幕刷新率（不再强制至少 60）。
+    /// 双端显示帧率不封顶：关 VSync。
+    /// PC 用 -1；手机上 -1 会被当成约 30FPS，因此改用足够大的目标值。
     /// </summary>
-    public static void ApplyDisplayFrameRate(int targetFps = 0, bool uncapped = false)
+    public static void ApplyDisplayFrameRate(int targetFps = 0, bool uncapped = true)
     {
         QualitySettings.vSyncCount = 0;
 
-        if (uncapped)
-        {
-            Application.targetFrameRate = -1;
-            return;
-        }
-
-        int fps = targetFps;
-        if (fps <= 0)
-        {
-#if UNITY_2022_2_OR_NEWER
-            var refresh = Screen.currentResolution.refreshRateRatio;
-            double hz = refresh.denominator != 0
-                ? refresh.numerator / (double)refresh.denominator
-                : 60.0;
-            fps = Mathf.Max(1, Mathf.RoundToInt((float)hz));
+#if UNITY_ANDROID || UNITY_IOS
+        ApplyMobileQuality();
+        Application.targetFrameRate = 1000;
 #else
-#pragma warning disable CS0618
-            fps = Mathf.Max(1, Screen.currentResolution.refreshRate);
-#pragma warning restore CS0618
+        Application.targetFrameRate = -1;
 #endif
-        }
+    }
 
-        Application.targetFrameRate = fps;
+    private static void ApplyMobileQuality()
+    {
+        QualitySettings.vSyncCount = 0;
+        QualitySettings.antiAliasing = 0;
+        QualitySettings.shadows = ShadowQuality.Disable;
+        QualitySettings.pixelLightCount = 0;
+        QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+        QualitySettings.softParticles = false;
+        QualitySettings.realtimeReflectionProbes = false;
     }
 
     /// <summary>兼容旧调用。</summary>
     public static void ApplyHighFrameRate(int targetFps = 0) =>
-        ApplyDisplayFrameRate(targetFps, uncapped: false);
+        ApplyDisplayFrameRate(targetFps, uncapped: true);
+
+    private static void RestoreFullViewport()
+    {
+        Camera cam = Camera.main;
+        if (cam == null)
+            return;
+
+        var full = new Rect(0f, 0f, 1f, 1f);
+        if (cam.rect != full)
+            cam.rect = full;
+    }
+
+#if UNITY_EDITOR
+    private void OnValidate()
+    {
+        if (targetFrameRate < 0)
+            targetFrameRate = 0;
+    }
+#endif
 }

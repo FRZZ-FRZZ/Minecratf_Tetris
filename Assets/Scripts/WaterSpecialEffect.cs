@@ -133,22 +133,49 @@ public class WaterSpecialEffect : PieceEffect, IFluidEffectConfig
     /// <summary>本局开始游戏时按权重重新抽取映射色。</summary>
     public void RollSessionTintColor()
     {
-        GrayscaleTintEntry entry = PickWeightedTintEntry();
-        _sessionTintColor = entry != null ? entry.tintColor : GetFallbackTintColor();
-        _sessionTintId = entry != null ? entry.tintId : GetFallbackTintId();
+        GrayscaleTintEntry entry = PickWeightedTintEntry(excludeTintId: null);
+        ApplySessionTint(
+            entry != null ? entry.tintColor : GetFallbackTintColor(),
+            entry != null ? entry.tintId : GetFallbackTintId());
+    }
+
+    /// <summary>写入本局水色与群系 ID（成就判定依赖 tintId）。</summary>
+    public void ApplySessionTint(Color color, string tintId)
+    {
+        _sessionTintColor = color;
+        _sessionTintId = tintId;
         _hasSessionTint = true;
     }
 
-    private GrayscaleTintEntry PickWeightedTintEntry()
+    /// <summary>按权重随机抽取另一群系（排除当前 tintId）。</summary>
+    public bool TryPickWeightedTintExcluding(string excludeTintId, out string tintId, out Color tintColor)
+    {
+        GrayscaleTintEntry entry = PickWeightedTintEntry(excludeTintId);
+        if (entry == null)
+        {
+            tintId = null;
+            tintColor = GetFallbackTintColor();
+            return false;
+        }
+
+        tintId = entry.tintId;
+        tintColor = entry.tintColor;
+        return true;
+    }
+
+    private GrayscaleTintEntry PickWeightedTintEntry(string excludeTintId)
     {
         if (tintEntries == null || tintEntries.Length == 0)
             return null;
+
+        bool exclude = !string.IsNullOrWhiteSpace(excludeTintId);
+        string excludeTrim = exclude ? excludeTintId.Trim() : null;
 
         float total = 0f;
         for (int i = 0; i < tintEntries.Length; i++)
         {
             GrayscaleTintEntry entry = tintEntries[i];
-            if (entry == null)
+            if (!IsSelectableTintEntry(entry, exclude, excludeTrim))
                 continue;
             total += Mathf.Max(0f, entry.weight);
         }
@@ -160,7 +187,7 @@ public class WaterSpecialEffect : PieceEffect, IFluidEffectConfig
         for (int i = 0; i < tintEntries.Length; i++)
         {
             GrayscaleTintEntry entry = tintEntries[i];
-            if (entry == null)
+            if (!IsSelectableTintEntry(entry, exclude, excludeTrim))
                 continue;
 
             float w = Mathf.Max(0f, entry.weight);
@@ -172,11 +199,23 @@ public class WaterSpecialEffect : PieceEffect, IFluidEffectConfig
 
         for (int i = tintEntries.Length - 1; i >= 0; i--)
         {
-            if (tintEntries[i] != null)
+            if (IsSelectableTintEntry(tintEntries[i], exclude, excludeTrim))
                 return tintEntries[i];
         }
 
         return null;
+    }
+
+    private static bool IsSelectableTintEntry(GrayscaleTintEntry entry, bool exclude, string excludeTrim)
+    {
+        if (entry == null)
+            return false;
+
+        if (!exclude)
+            return true;
+
+        string id = entry.tintId?.Trim() ?? string.Empty;
+        return !string.Equals(id, excludeTrim, System.StringComparison.OrdinalIgnoreCase);
     }
 
     private Color GetFallbackTintColor()

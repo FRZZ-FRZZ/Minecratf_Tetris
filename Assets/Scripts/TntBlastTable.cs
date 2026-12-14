@@ -63,7 +63,7 @@ public class TntBlastTable : ScriptableObject
         if (explodeSfxClips == null || explodeSfxClips.Length == 0)
             return;
 
-        AudioController audio = Object.FindObjectOfType<AudioController>();
+        AudioController audio = AudioController.Instance;
         if (audio == null)
             return;
 

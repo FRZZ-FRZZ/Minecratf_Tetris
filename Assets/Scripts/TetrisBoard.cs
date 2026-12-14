@@ -5,7 +5,7 @@ using UnityEngine;
 /// 娓告垙鍖哄崰鐢ㄧ姸鎬佷笌宸查攣瀹氭牸瀛愮殑 Sprite 鏄剧ず銆?/// </summary>
 public partial class TetrisBoard : MonoBehaviour
 {
-    [ChineseLabel("妫嬬洏杈规")]
+    [ChineseLabel("棋盘边框")]
     [SerializeField] private TetrisBoardBorder boardBorder;
 
     private BoardCellKind[,] _kinds;
@@ -22,28 +22,48 @@ public partial class TetrisBoard : MonoBehaviour
     private bool[,] _netherrackFireDoused;
     private bool[,] _portalFill;
     private bool[,] _animatedFill;
+    private readonly HashSet<long> _commandBlockSpawnKeys = new HashSet<long>();
     private bool[,] _burning;
     private float[,] _burnRemain;
     private float[,] _fireLifeRemain;
     private string[,] _effectIds;
     private string[,] _sourceLibraryNames;
     private string[,] _sourceLibraryTags;
+    private int[,] _cellLockSerial;
+    private int _nextCellLockSerial = 1;
+    private int[,] _cellLockSerialRewrite;
     private Sprite[,] _baseSprites;
     private Sprite[,] _topExposedSprites;
     private SpriteRenderer[,] _renderers;
     private SpriteRenderer[,] _waterUnderlayRenderers;
+    private SpriteRenderer[,] _sulfurDevouredUnderlayRenderers;
+    private SulfurDevouredReleaseData[,] _sulfurDevouredReleaseData;
     private SpriteRenderer[,] _liquidRenderers;
     private Transform _lockedRoot;
     private Transform _liquidRoot;
     private Transform _lavaRoot;
     private bool _initialized;
+    private bool _lineClearEnabled = true;
     private int _boardChangeDepth;
     private bool _clearingAllPortalFills;
     private bool _portalBreakSfxPending;
     private readonly List<PortalRect> _suppressedPortalRects = new List<PortalRect>();
+    /// <summary>批量静默清格：推迟沙子/脚手架扫描，并记录脏区供局部顶面刷新。</summary>
+    private int _silentClearBatchDepth;
+    private bool _batchDirtyBoundsValid;
+    private int _batchDirtyMinX;
+    private int _batchDirtyMaxX;
+    private int _batchDirtyMinY;
+    private int _batchDirtyMaxY;
+    private bool _skipIdleFluidFullVisualRefresh;
     private bool[,] _redstoneLampWasPowered;
     private bool _deferRedstoneLampAchievementNotify;
     private int _pendingRedstoneLampActivations;
+    private HashSet<long> _devouredUseCustomSpriteCells;
+    private HashSet<long> _sulfurDevourUnderlayLocalCells;
+    private Dictionary<long, Sprite> _sulfurDevouredUnderlaySprites;
+    private Sprite _devourDisplaySprite;
+    private int _wholePieceDevourDrop;
     private static Sprite _fallbackSprite;
 
     private struct PortalRect : System.IEquatable<PortalRect>
@@ -94,6 +114,7 @@ public partial class TetrisBoard : MonoBehaviour
     private float _fireAmbientVolumeMin = 0.5f;
     private float _fireAmbientVolumeMax = 1f;
     private float[] _fireAmbientSlotEndTimes = new float[3];
+    private WeatherRuntime _weatherRuntime;
 
     /// <summary>妫嬬洏鏍煎彉鍖栧悗锛堥攣瀹?/ 娑堣 / 娓呯┖鏍肩瓑锛夈€?/summary>
     public event System.Action<TetrisBoard> BoardChanged;
@@ -157,16 +178,20 @@ public partial class TetrisBoard : MonoBehaviour
         _netherrackFireDoused = new bool[w, h];
         _portalFill = new bool[w, h];
         _animatedFill = new bool[w, h];
+        _commandBlockSpawnKeys.Clear();
         _burning = new bool[w, h];
         _burnRemain = new float[w, h];
         _fireLifeRemain = new float[w, h];
         _effectIds = new string[w, h];
         _sourceLibraryNames = new string[w, h];
         _sourceLibraryTags = new string[w, h];
+        _cellLockSerial = new int[w, h];
         _baseSprites = new Sprite[w, h];
         _topExposedSprites = new Sprite[w, h];
         _renderers = new SpriteRenderer[w, h];
         _waterUnderlayRenderers = new SpriteRenderer[w, h];
+        _sulfurDevouredUnderlayRenderers = new SpriteRenderer[w, h];
+        _sulfurDevouredReleaseData = new SulfurDevouredReleaseData[w, h];
         _liquidRenderers = new SpriteRenderer[w, h];
         _redstoneLampWasPowered = new bool[w, h];
         _suppressedPortalRects.Clear();
@@ -190,7 +215,14 @@ public partial class TetrisBoard : MonoBehaviour
         TickFillAnimation();
         TickFireAnimation();
         TickFireAmbientSfx();
-        TickBurnSimulation();
+        if (GameplayClock.Instance == null || !GameplayClock.Instance.IsDriving)
+            TickBurnSimulation(Time.deltaTime);
+    }
+
+    /// <summary>统一 tick 棋盘逻辑（燃烧倒计时等）。</summary>
+    public void SimulationTick(float dt)
+    {
+        TickBurnSimulation(dt);
     }
 
     private void OnDisable()
@@ -413,6 +445,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (!IsInside(x, y))
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
         if (GetFluidAmount(kind, x, y) >= FluidConstants.MinAmount)
             return true;
 
@@ -440,6 +475,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (!IsInside(x, y))
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
         if (GetFluidAmount(kind, x, y) >= FluidConstants.MinAmount)
             return true;
 
@@ -459,10 +497,13 @@ public partial class TetrisBoard : MonoBehaviour
         PieceShape.IsWaterCapableEffectTag(_effectIds[x, y]) &&
         !IsLeafCell(x, y);
 
-    /// <summary>可存水的已占用格（树叶、脚手架等固体，非空格/火格）。</summary>
+    /// <summary>可存水的已占用格（树叶、脚手架、铁砧等固体，非空格/火格）；被吞噬态不算。</summary>
     private bool IsWaterCapableOccupiedCell(int x, int y)
     {
         if (!IsInside(x, y) || _kinds == null || _effectIds == null)
+            return false;
+
+        if (IsSulfurAlreadyDevouredCell(x, y))
             return false;
 
         if (_kinds[x, y] == BoardCellKind.Empty || _kinds[x, y] == BoardCellKind.Fire)
@@ -481,9 +522,15 @@ public partial class TetrisBoard : MonoBehaviour
             ClearFluidSilent(FluidKind.Lava, x, y);
     }
 
-    /// <summary>固体（含树叶）占用格前：挤开并清除格内熔岩，避免熔岩留在树叶中。</summary>
+    /// <summary>
+    /// 固体（含树叶）占用格前：挤开并清除格内熔岩，避免熔岩留在树叶中。
+    /// 关闭特殊效果时不挤开、不因占位清熔岩（碰撞侧已把池流体当实心挡）。
+    /// </summary>
     private void DisplaceAndClearLavaForSolidLock(int x, int y)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         if (!IsInside(x, y))
             return;
 
@@ -660,6 +707,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (IsLeafCell(x, y) || IsWaterCapableSolidCell(x, y))
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return true;
+
         return true;
     }
 
@@ -737,6 +787,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (kind == FluidKind.Lava && IsWaterCapableOccupiedCell(x, y))
             return 0;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return 0;
+
         if (!CanReceiveFluid(kind, x, y) && GetFluidAmount(kind, x, y) < FluidConstants.MinAmount)
             return 0;
 
@@ -752,9 +805,14 @@ public partial class TetrisBoard : MonoBehaviour
         if (move <= 0)
             return 0;
 
-        // 水灭格火；熔岩与格内火可同格共存（火在岩浆上）
-        if (_kinds[x, y] == BoardCellKind.Fire && kind != FluidKind.Lava)
-            ClearCellContentSilent(x, y);
+        // 水/熔岩进入火格时灭火（熔岩保留液量，见 ClearFireCellPreservingPoolLava）
+        if (_kinds[x, y] == BoardCellKind.Fire)
+        {
+            if (kind == FluidKind.Lava)
+                ClearFireCellPreservingPoolLava(x, y);
+            else
+                ClearCellContentSilent(x, y);
+        }
 
         if (kind == FluidKind.Lava)
             EnsureLavaRoot();
@@ -826,6 +884,77 @@ public partial class TetrisBoard : MonoBehaviour
             FluidRuntime.Find(this)?.EnqueueFluidColumnAbove(kind, x, y);
     }
 
+    /// <summary>清除棋盘上全部水/熔岩流体（不含固体方块），并瞬时结算模拟队列。</summary>
+    public void ClearAllFluids()
+    {
+        if (!_initialized || boardBorder == null)
+            return;
+
+        FluidRuntime runtime = FluidRuntime.Find(this);
+        if (runtime != null)
+            runtime.FallVisual.CompleteAllImmediately();
+
+        int w = Width;
+        int h = Height;
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                ClearFluidAmountAndVisualOnly(FluidKind.Water, x, y);
+                ClearFluidAmountAndVisualOnly(FluidKind.Lava, x, y);
+            }
+        }
+
+        runtime?.InstantSettleAll();
+        RaiseBoardChanged();
+    }
+
+    /// <summary>只清液量与渲染，不入队邻列重算（批量清场用）。</summary>
+    private void ClearFluidAmountAndVisualOnly(FluidKind kind, int x, int y)
+    {
+        if (!IsInside(x, y))
+            return;
+
+        if (kind == FluidKind.Water)
+        {
+            if (_liquidAmount != null)
+                _liquidAmount[x, y] = 0;
+            if (_leafFillProgress != null)
+                _leafFillProgress[x, y] = 0;
+
+            SpriteRenderer[,] waterRenderers = GetFluidRendererArray(FluidKind.Water);
+            if (waterRenderers != null && waterRenderers[x, y] != null)
+            {
+                Destroy(waterRenderers[x, y].gameObject);
+                waterRenderers[x, y] = null;
+            }
+
+            if (_waterUnderlayTints != null &&
+                (_containsWater == null || !_containsWater[x, y]))
+            {
+                _waterUnderlayTints[x, y] = default;
+            }
+
+            SyncLeafCombustibleFlag(x, y);
+            return;
+        }
+
+        byte[,] amounts = GetFluidAmountArray(kind);
+        if (amounts != null)
+            amounts[x, y] = 0;
+
+        SpriteRenderer[,] renderers = GetFluidRendererArray(kind);
+        if (renderers != null && renderers[x, y] != null)
+        {
+            Destroy(renderers[x, y].gameObject);
+            renderers[x, y] = null;
+        }
+
+        Color[,] tints = GetFluidTintArray(kind);
+        if (tints != null)
+            tints[x, y] = default;
+    }
+
     /// <summary>液量近似满格（≥ FullLineClearMin）且该格流体已停稳时计入消行（不要求全盘停流）。</summary>
     public bool IsSettledFullFluidForLineClear(FluidKind kind, int x, int y)
     {
@@ -881,6 +1010,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (!IsInside(x, y) || _kinds == null)
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
         if (_kinds[x, y] == BoardCellKind.Empty || _kinds[x, y] == BoardCellKind.Fire)
             return true;
 
@@ -893,9 +1025,15 @@ public partial class TetrisBoard : MonoBehaviour
         DisplaceFluidUpward(FluidKind.Water, x, y, tint);
     }
 
-    /// <summary>固体方块占用此格时，将流体向上（及必要时向旁）挤出，而非清除。</summary>
+    /// <summary>
+    /// 固体方块占用此格时，将流体向上（及必要时向旁）挤出，而非清除。
+    /// 属于特殊效果行为：关闭「启用方块特殊效果」时在此切断，不挤开。
+    /// </summary>
     public void DisplaceFluidUpward(FluidKind kind, int x, int y, Color tint)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         if (!IsInside(x, y) || boardBorder == null)
             return;
 
@@ -1019,6 +1157,9 @@ public partial class TetrisBoard : MonoBehaviour
         if (IsWaterCapableOccupiedCell(x, y) && GetFluidAmount(FluidKind.Lava, x, y) > 0)
             ClearFluidSilent(FluidKind.Lava, x, y);
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return 0;
+
         if (!CanReceiveLiquid(x, y) && GetLiquidAmount(x, y) < WaterRuntime.MinLiquid)
             return 0;
 
@@ -1063,6 +1204,9 @@ public partial class TetrisBoard : MonoBehaviour
 
         if (IsWaterCapableOccupiedCell(x, y) && GetFluidAmount(FluidKind.Lava, x, y) > 0)
             ClearFluidSilent(FluidKind.Lava, x, y);
+
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return;
 
         if (!CanReceiveLiquid(x, y) && GetLiquidAmount(x, y) < WaterRuntime.MinLiquid)
             return;
@@ -1181,14 +1325,31 @@ public partial class TetrisBoard : MonoBehaviour
     {
         if (!IsInside(x, y) || _kinds == null)
             return false;
-        if (IsGlass(x, y))
-            return false;
 
-        if (IsWater(x, y))
-            return false;
+        bool effectsOn = MoreSettingsStore.PieceSpecialEffects;
+
+        // 玻璃：有效果时可穿过（由碎裂效果处理）；关闭特殊效果时按实心挡，避免被直接覆盖
+        if (IsGlass(x, y))
+            return !effectsOn;
+
+        // 池流体：仅空格/火格/旧版水标签可穿过。含水固体（铁砧、脚手架等）格内有水仍挡碰撞。
+        bool holdsWaterAsSolid = IsWaterCapableOccupiedCell(x, y);
+        if (!holdsWaterAsSolid && HasFluidAt(x, y))
+            return !effectsOn;
+
+        if (!holdsWaterAsSolid && IsWater(x, y))
+            return !effectsOn;
 
         if (IsLeafCell(x, y))
             return false;
+
+        // 未吞噬硫格：有效果时可落入/吞噬；关闭特殊效果时按实心挡
+        if (IsDevourableSulfurLandingCell(x, y))
+            return !effectsOn;
+
+        // 吞噬态硫方怪（含已吞玻璃）始终挡碰撞，不依赖 _kinds 是否为 Solid/Glass
+        if (IsSulfurMonsterCell(x, y))
+            return true;
 
         return _kinds[x, y] == BoardCellKind.Solid;
     }
@@ -1259,6 +1420,61 @@ public partial class TetrisBoard : MonoBehaviour
         return any;
     }
 
+    /// <summary>
+    /// 雪天结冰：每列取最高的池满水（≥ FullLineClearMin），若正上方露空则清除并生成不可燃冰块。
+    /// </summary>
+    public bool ProcessSnowFreezeTopPoolWater(Sprite iceSprite)
+    {
+        if (iceSprite == null || !_initialized || boardBorder == null || _kinds == null)
+            return false;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        bool changed = false;
+
+        for (int x = 0; x < w; x++)
+        {
+            int topWaterY = -1;
+            for (int y = h - 1; y >= 0; y--)
+            {
+                if (!IsPoolWaterCell(x, y, FluidConstants.FullLineClearMin))
+                    continue;
+                topWaterY = y;
+                break;
+            }
+
+            if (topWaterY < 0)
+                continue;
+
+            if (!IsSkyOpenAbove(x, topWaterY))
+                continue;
+
+            PlaceReactionSolidSilent(x, topWaterY, iceSprite, PieceShape.EffectIce, obsidian: false);
+            changed = true;
+        }
+
+        if (changed)
+            RefreshTopExposedVisuals();
+
+        return changed;
+    }
+
+    /// <summary>正上方露空：越界，或为空格且无任何流体。</summary>
+    private bool IsSkyOpenAbove(int x, int y)
+    {
+        int aboveY = y + 1;
+        if (!IsInside(x, aboveY))
+            return true;
+
+        if (_kinds == null || _kinds[x, aboveY] != BoardCellKind.Empty)
+            return false;
+
+        if (GetFluidAmount(FluidKind.Water, x, aboveY) >= FluidConstants.MinAmount)
+            return false;
+
+        return GetFluidAmount(FluidKind.Lava, x, aboveY) < FluidConstants.MinAmount;
+    }
+
     /// <summary>定时扫描：同一格内水与熔岩共存时变为石头（任意液量）。</summary>
     public bool ProcessCoexistingFluidStoneScan(LavaSpecialEffect effect)
     {
@@ -1288,21 +1504,25 @@ public partial class TetrisBoard : MonoBehaviour
     }
 
     /// <summary>
-    /// 熔岩引火：清除熔岩池正上方的空格火；毗邻可燃固体按概率直接着火。
+    /// 熔岩引火：清除熔岩池上/同格空格火；开启引火时毗邻可燃固体按概率着火。
+    /// 清火不依赖「启用引火」，避免关引火后火仍留在岩浆上。
     /// </summary>
     public bool TickLavaFireSpawn(LavaSpecialEffect effect)
     {
-        if (effect == null)
-            effect = _lavaEffect;
-
-        if (effect == null || !effect.EnableLavaFire || !_initialized || boardBorder == null)
-            return false;
-
-        FireProfile profile = effect.FireProfile;
-        if (profile == null)
+        if (!_initialized || boardBorder == null)
             return false;
 
         bool changed = PurgeAirFireAboveLavaPool();
+
+        if (effect == null)
+            effect = _lavaEffect;
+
+        if (effect == null || !effect.EnableLavaFire)
+            return changed;
+
+        FireProfile profile = effect.FireProfile;
+        if (profile == null)
+            return changed;
 
         if (TickLavaIgniteAdjacentCombustibles(effect, profile))
             changed = true;
@@ -1310,7 +1530,7 @@ public partial class TetrisBoard : MonoBehaviour
         return changed;
     }
 
-    /// <summary>熔岩池正上方一格若有空格火则清除（熔岩不托火）。</summary>
+    /// <summary>清除熔岩池同格或正上方一格的空格火（熔岩不托火）。</summary>
     private bool PurgeAirFireAboveLavaPool()
     {
         if (!_initialized || _kinds == null || boardBorder == null)
@@ -1326,6 +1546,14 @@ public partial class TetrisBoard : MonoBehaviour
             {
                 if (_kinds[x, y] != BoardCellKind.Fire)
                     continue;
+
+                // 同格：火在岩浆中 → 灭火保留熔岩
+                if (HasLavaForSpecialEffect(x, y))
+                {
+                    ClearFireCellPreservingPoolLava(x, y);
+                    changed = true;
+                    continue;
+                }
 
                 int belowY = y - 1;
                 if (!IsInside(x, belowY) || !HasLavaForSpecialEffect(x, belowY))
@@ -1526,7 +1754,7 @@ public partial class TetrisBoard : MonoBehaviour
         return GetFluidAmount(FluidKind.Lava, x, y) >= FluidConstants.MinAmount;
     }
 
-    /// <summary>火焰方块下方须为完整方块（<see cref="CountsForLineClear"/>）；玻璃、空、火格不算。</summary>
+    /// <summary>火焰方块下方须为完整方块（<see cref="CountsForLineClear"/>）；玻璃、空、火格、熔岩池不算。</summary>
     private bool HasFireSupportBelow(int x, int belowY)
     {
         if (!IsInside(x, belowY) || _kinds == null)
@@ -1536,6 +1764,10 @@ public partial class TetrisBoard : MonoBehaviour
             return false;
 
         if (_kinds[x, belowY] == BoardCellKind.Empty || _kinds[x, belowY] == BoardCellKind.Fire)
+            return false;
+
+        // 熔岩池不托火（与 CanPlaceFireOnLavaSurface 一致）
+        if (HasLavaForSpecialEffect(x, belowY))
             return false;
 
         return CountsForLineClear(x, belowY);
@@ -1623,6 +1855,7 @@ public partial class TetrisBoard : MonoBehaviour
             return false;
 
         ConsumeFullLavaObsidianWaterContact(x, y, minWaterAmount);
+        AchievementSystem.Instance?.NotifyLavaWaterObsidianCreated();
         return true;
     }
 
@@ -1736,6 +1969,11 @@ public partial class TetrisBoard : MonoBehaviour
     private void WakeAfterSupportCleared(int x, int y)
     {
         WakeFluidAfterSupportCleared(x, y);
+
+        // 批量清格（如 TNT）只唤醒流体；沙子/脚手架扫描延到 FinishBatchBoardEdit
+        if (_silentClearBatchDepth > 0)
+            return;
+
         SandRuntime.Find(this)?.ScanAndStartFalling();
         ScaffoldingRuntime.Find(this)?.ScanAndStartFalling();
     }
@@ -1746,6 +1984,15 @@ public partial class TetrisBoard : MonoBehaviour
         FluidRuntime fluid = FluidRuntime.Find(this);
         fluid?.EnqueueUnsettledFluid(FluidKind.Water);
         fluid?.EnqueueUnsettledFluid(FluidKind.Lava);
+
+        // 流动进行中由 FlushChangedVisuals 逐格刷新；停流后再重建池面，避免打断模拟
+        // TNT 等批量编辑已入队 unsettled，可跳过整盘流体重建，交给后续模拟 tick
+        if (!_skipIdleFluidFullVisualRefresh &&
+            (fluid == null || !fluid.IsAnyFluidFlowing()))
+        {
+            RefreshAllFluidVisuals(FluidKind.Water);
+            RefreshAllFluidVisuals(FluidKind.Lava);
+        }
 
         SandRuntime.Find(this)?.ScanAndStartFalling();
         ScaffoldingRuntime.Find(this)?.ScanAndStartFalling();
@@ -1762,23 +2009,47 @@ public partial class TetrisBoard : MonoBehaviour
 
         EnsureFireRuntime(profile);
         ClearBurningOnAirCells();
+        PurgeAirFireAboveLavaPool();
         TickFireLifeCountdowns(0f, profile);
 
         if (_netherrackEffect != null)
             RefreshNetherrackFires(_netherrackEffect);
     }
 
-    /// <summary>含水：可存水格内留有液体（树叶、脚手架等；与普水同高同逻辑，可流出）。</summary>
+    /// <summary>含水：可存水格内留有液体；被吞噬态视为非含水。</summary>
     public bool IsWaterFilled(int x, int y) =>
         IsInside(x, y) &&
+        !IsSulfurAlreadyDevouredCell(x, y) &&
         GetLiquidAmount(x, y) >= WaterRuntime.MinLiquid &&
         (IsLeafCell(x, y) || IsWaterCapableSolidCell(x, y));
 
-    /// <summary>树叶 / 樱花树叶格。</summary>
+    /// <summary>树叶 / 樱花树叶格（硫吞噬态不算树叶）。</summary>
     public bool IsLeafCell(int x, int y) =>
         IsInside(x, y) &&
         _effectIds != null &&
-        PieceShape.IsLeafEffectTag(_effectIds[x, y]);
+        PieceShape.IsLeafEffectTag(_effectIds[x, y]) &&
+        !IsSulfurAlreadyDevouredCell(x, y);
+
+    /// <summary>可积雪的普通树叶（不含樱花树叶）。</summary>
+    public bool IsSnowCoverableLeafCell(int x, int y)
+    {
+        if (!IsInside(x, y) || IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        // 樱花树叶保持原贴图，不参与积雪换图
+        if (HasEffectTag(x, y, PieceShape.EffectCherryLeaf))
+            return false;
+
+        if (!HasEffectTag(x, y, PieceShape.EffectLeaf))
+            return false;
+
+        // 兼容旧数据：曾误标为「树叶」的樱花库树叶
+        string libName = GetSourceLibraryName(x, y);
+        if (string.Equals(libName, "cherry_wood", System.StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return true;
+    }
 
     /// <summary>水格：液量达标或旧版「水」标签占用格。</summary>
     public bool IsWater(int x, int y)
@@ -1828,6 +2099,19 @@ public partial class TetrisBoard : MonoBehaviour
         return false;
     }
 
+    /// <summary>空格/火格内是否有池流体（消行压缩时须随列下落）。</summary>
+    private bool HasPoolFluidCell(int x, int y)
+    {
+        if (!IsInside(x, y) || _kinds == null)
+            return false;
+
+        if (_kinds[x, y] != BoardCellKind.Empty && _kinds[x, y] != BoardCellKind.Fire)
+            return false;
+
+        return GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount
+            || GetFluidAmount(FluidKind.Lava, x, y) >= FluidConstants.MinAmount;
+    }
+
     /// <summary>1×1 实体 AABB 是否与流体格重叠（TNT 爆炸瞬间浸没判定）。</summary>
     public bool OverlapsFluid(float gridX, float gridY)
     {
@@ -1849,12 +2133,109 @@ public partial class TetrisBoard : MonoBehaviour
         return false;
     }
 
-    /// <summary>鐜荤拑鏍硷細绫诲瀷涓?Glass锛屾垨鏁堟灉鏍囩涓?glass锛堝吋瀹硅鍐欐垚 Solid 鐨勬棫鏍硷級銆?/summary>
-    public bool IsGlass(int x, int y) =>
-        IsInside(x, y) &&
-        _kinds != null &&
-        (_kinds[x, y] == BoardCellKind.Glass ||
-         HasEffectTag(x, y, PieceShape.EffectGlass));
+    /// <summary>1×1 实体 AABB 是否与水重叠（水中 TNT 不破坏/不连锁；岩浆中可连锁）。</summary>
+    public bool OverlapsWater(float gridX, float gridY)
+    {
+        const float eps = 1e-4f;
+        int x0 = Mathf.FloorToInt(gridX + eps);
+        int x1 = Mathf.FloorToInt(gridX + 1f - eps);
+        int y0 = Mathf.FloorToInt(gridY + eps);
+        int y1 = Mathf.FloorToInt(gridY + 1f - eps);
+
+        for (int x = x0; x <= x1; x++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                if (!IsInside(x, y))
+                    continue;
+                if (GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>玻璃格：类型为 Glass 或效果标签为 glass；被吞噬态不算玻璃（无易碎）。</summary>
+    public bool IsGlass(int x, int y)
+    {
+        if (!IsInside(x, y) || _kinds == null)
+            return false;
+        if (IsSulfurMonsterCell(x, y))
+            return false;
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        return _kinds[x, y] == BoardCellKind.Glass ||
+               HasEffectTag(x, y, PieceShape.EffectGlass);
+    }
+
+    /// <summary>不参与玻璃碎裂：处于被吞噬态的方块。</summary>
+    public bool IsProtectedFromGlassBreak(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return false;
+        return IsSulfurAlreadyDevouredCell(x, y);
+    }
+
+    /// <summary>硫方怪即将在本格锁定时吞噬该格（同格或整 piece 下移覆盖；玻璃仅碎不吞）。</summary>
+    public bool IsSulfurDevourTargetAtLock(PieceShape shape, int originX, int originY, int x, int y)
+    {
+        if (shape == null || !PieceShape.IsSulfurMonsterEffect(shape.effectId) || !IsInside(x, y))
+            return false;
+
+        shape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int cellY = originY + ly;
+                if (bx == x && cellY == y && CanSulfurDevourTargetCell(x, y))
+                    return true;
+            }
+        }
+
+        int drop = ResolveSulfurWholePieceDevourDrop(shape, originX, originY);
+        if (drop <= 0)
+            return false;
+
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int lockY = originY + ly - drop;
+                if (bx == x && lockY == y && CanSulfurDevourTargetCell(x, y))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>硫块碎玻璃前：将被吞噬格的 release 数据写入落点坐标，以便碎裂后 Lock/消行仍可还原。</summary>
+    public void CaptureSulfurDevouredReleaseBeforeGlassBreak(
+        PieceShape shape,
+        int originX,
+        int originY,
+        int x,
+        int y)
+    {
+        if (!IsSulfurDevourTargetAtLock(shape, originX, originY, x, y))
+            return;
+        if (!ShouldCaptureSulfurDevouredReleaseAt(x, y))
+            return;
+
+        Sprite capturedSprite = CaptureDevouredCellDisplaySprite(x, y);
+        CaptureSulfurDevouredReleaseData(x, y, x, y, capturedSprite, allowWithoutSprite: true);
+    }
 
     public bool IsFire(int x, int y) =>
         IsInside(x, y) && _kinds != null && _kinds[x, y] == BoardCellKind.Fire;
@@ -1990,6 +2371,41 @@ public partial class TetrisBoard : MonoBehaviour
             ? (_sourceLibraryTags[x, y] ?? string.Empty)
             : string.Empty;
 
+    /// <summary>统计棋盘上指定标签方块的不同底图贴图数量。</summary>
+    public int CountDistinctBaseSpritesWithTag(string libraryTag)
+    {
+        if (string.IsNullOrWhiteSpace(libraryTag) || !_initialized || boardBorder == null)
+            return 0;
+
+        string tag = libraryTag.Trim();
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        var seen = new HashSet<int>();
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (!IsOccupied(x, y) || IsFire(x, y))
+                    continue;
+
+                if (!string.Equals(GetSourceLibraryTag(x, y), tag, System.StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (_baseSprites == null)
+                    continue;
+
+                Sprite sprite = _baseSprites[x, y];
+                if (sprite == null)
+                    continue;
+
+                seen.Add(sprite.GetInstanceID());
+            }
+        }
+
+        return seen.Count;
+    }
+
     /// <summary>缁熻妫嬬洏涓婃寚瀹氭爣绛剧殑涓嶅悓鏉ユ簮褰㈢姸搴撴暟閲忥紙鎸夊簱鍚嶇О鍖哄垎锛夈€?/summary>
     public int CountDistinctSourceLibrariesWithTag(string libraryTag)
     {
@@ -2077,7 +2493,359 @@ public partial class TetrisBoard : MonoBehaviour
     public bool IsSlime(int x, int y) =>
         HasEffectTag(x, y, PieceShape.EffectSlime);
 
-    /// <summary>娲诲姩褰㈢姸鏄惁涓虹矘娑插潡锛堝彧璁ゅ凡 stamp 鐨?effectId锛岄伩鍏嶈浼ゅ叾瀹冨簱锛夈€?/summary>
+    public bool IsCactus(int x, int y) =>
+        HasEffectTag(x, y, PieceShape.EffectCactus);
+
+    public bool IsSpongeCell(int x, int y, string spongeTag = null)
+    {
+        if (!IsInside(x, y) || _kinds == null || _kinds[x, y] == BoardCellKind.Empty)
+            return false;
+
+        string tag = string.IsNullOrWhiteSpace(spongeTag)
+            ? PieceShape.EffectSponge
+            : spongeTag.Trim();
+        return SpongeSpecialEffect.IsSpongeEffectId(GetEffectId(x, y), tag);
+    }
+
+    public bool IsWetSpongeCell(int x, int y, string spongeTag = null)
+    {
+        if (!IsInside(x, y))
+            return false;
+
+        string tag = string.IsNullOrWhiteSpace(spongeTag)
+            ? PieceShape.EffectSponge
+            : spongeTag.Trim();
+        return SpongeSpecialEffect.IsWetSpongeEffectId(GetEffectId(x, y), tag);
+    }
+
+    /// <summary>
+    /// 干海绵碰到水时：以该格为中心清除范围内水，并切换湿海绵贴图（每格独立）。
+    /// </summary>
+    public void TryProcessSpongeAbsorption(SpongeSpecialEffect effect)
+    {
+        if (effect == null || !_initialized || _kinds == null || boardBorder == null)
+            return;
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
+        string tag = effect.SpongeTag;
+        if (string.IsNullOrEmpty(tag))
+            return;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        int half = effect.ClearHalfExtent;
+        var pending = new System.Collections.Generic.List<Vector2Int>(16);
+
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                if (_kinds[x, y] == BoardCellKind.Empty || _kinds[x, y] == BoardCellKind.Fire)
+                    continue;
+                if (!SpongeSpecialEffect.IsSpongeEffectId(GetEffectId(x, y), tag))
+                    continue;
+                if (SpongeSpecialEffect.IsWetSpongeEffectId(GetEffectId(x, y), tag))
+                    continue;
+                if (!SpongeCellTouchesWater(x, y))
+                    continue;
+
+                pending.Add(new Vector2Int(x, y));
+            }
+        }
+
+        if (pending.Count == 0)
+            return;
+
+        for (int i = 0; i < pending.Count; i++)
+        {
+            int sx = pending[i].x;
+            int sy = pending[i].y;
+            ClearWaterInSquare(sx, sy, half);
+            ApplySpongeWet(sx, sy, tag, effect);
+        }
+    }
+
+    private bool SpongeCellTouchesWater(int x, int y)
+    {
+        if (CellHasAbsorbableWater(x, y))
+            return true;
+
+        if (CellHasAbsorbableWater(x - 1, y) ||
+            CellHasAbsorbableWater(x + 1, y) ||
+            CellHasAbsorbableWater(x, y - 1) ||
+            CellHasAbsorbableWater(x, y + 1))
+            return true;
+
+        return false;
+    }
+
+    private bool CellHasAbsorbableWater(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return false;
+
+        if (GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount)
+            return true;
+
+        // 旧版「水」标签占用格
+        return _kinds != null &&
+               _kinds[x, y] != BoardCellKind.Empty &&
+               _kinds[x, y] != BoardCellKind.Fire &&
+               HasEffectTag(x, y, PieceShape.EffectWater);
+    }
+
+    private void ClearWaterInSquare(int centerX, int centerY, int halfExtent)
+    {
+        for (int dy = -halfExtent; dy <= halfExtent; dy++)
+        {
+            for (int dx = -halfExtent; dx <= halfExtent; dx++)
+            {
+                int x = centerX + dx;
+                int y = centerY + dy;
+                if (!IsInside(x, y))
+                    continue;
+
+                if (GetFluidAmount(FluidKind.Water, x, y) > 0)
+                    ClearFluidSilent(FluidKind.Water, x, y);
+
+                // 旧版水标签固体格：静默清格，避免吸水过程中再次触发 BoardChanged
+                if (_kinds != null &&
+                    _kinds[x, y] != BoardCellKind.Empty &&
+                    _kinds[x, y] != BoardCellKind.Fire &&
+                    HasEffectTag(x, y, PieceShape.EffectWater))
+                {
+                    ClearCellContentSilent(x, y);
+                }
+            }
+        }
+    }
+
+    private void ApplySpongeWet(int x, int y, string tag, SpongeSpecialEffect effect)
+    {
+        if (!IsInside(x, y) || effect == null)
+            return;
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return;
+
+        if (_effectIds != null)
+            _effectIds[x, y] = SpongeSpecialEffect.MakeWetEffectId(tag);
+
+        Sprite sprite = effect.WetSprite;
+        if (sprite != null)
+        {
+            if (_baseSprites != null)
+                _baseSprites[x, y] = sprite;
+
+            SpriteRenderer sr = _renderers != null ? _renderers[x, y] : null;
+            if (sr != null && sr.sprite != sprite)
+            {
+                sr.sprite = sprite;
+                FitToCell(sr, boardBorder.CellSize);
+            }
+        }
+
+        AchievementSystem.Instance?.NotifySpongeBecameWet();
+    }
+
+    /// <summary>
+    /// 仙人掌格左右是否贴到占用格（固体碰撞；不含本形状自身格）。
+    /// 仅检查非底部沙子位。
+    /// </summary>
+    public bool CactusTouchesLateralSolid(PieceShape shape, int originX, int originY)
+    {
+        if (shape == null || !CactusSpecialEffect.IsCactusShape(shape) || !_initialized || _kinds == null)
+            return false;
+
+        shape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int by = originY + ly;
+                string cactusTag = string.IsNullOrEmpty(shape.effectId)
+                    ? PieceShape.EffectCactus
+                    : shape.effectId;
+                if (HasCactusPrickNeighbor(bx - 1, by, ignoreCactus: true, cactusTag: cactusTag) ||
+                    HasCactusPrickNeighbor(bx + 1, by, ignoreCactus: true, cactusTag: cactusTag))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>仙人掌左右「有方块」：非空且非火焰。可贴 ignoreCactus 忽略另一株仙人掌。</summary>
+    private bool HasCactusPrickNeighbor(int x, int y, bool ignoreCactus = false, string cactusTag = null)
+    {
+        if (!IsInside(x, y) || _kinds == null)
+            return false;
+        if (_kinds[x, y] == BoardCellKind.Empty || _kinds[x, y] == BoardCellKind.Fire)
+            return false;
+        if (ignoreCactus && IsCactusCell(x, y, cactusTag))
+            return false;
+        return true;
+    }
+
+    private bool IsCactusCell(int x, int y, string cactusTag = null)
+    {
+        if (HasEffectTag(x, y, PieceShape.EffectCactus))
+            return true;
+        return !string.IsNullOrEmpty(cactusTag) &&
+               HasEffectTag(x, y, cactusTag);
+    }
+
+    /// <summary>左右贴到非仙人掌方块则清除；贴到仙人掌时只清更早锁定的那一株。</summary>
+    private bool ShouldClearCactusForLateralContact(int x, int y, string cactusTag)
+    {
+        return LateralCactusContactClears(x, y, x - 1, y, cactusTag) ||
+               LateralCactusContactClears(x, y, x + 1, y, cactusTag);
+    }
+
+    private bool LateralCactusContactClears(int x, int y, int nx, int ny, string cactusTag)
+    {
+        if (!HasCactusPrickNeighbor(nx, ny))
+            return false;
+        if (!IsCactusCell(nx, ny, cactusTag))
+            return true;
+
+        return CellLockSerial(x, y) < CellLockSerial(nx, ny);
+    }
+
+    private int AllocateCellLockSerial()
+    {
+        EnsureCellLockSerial();
+        if (_nextCellLockSerial == int.MaxValue)
+            _nextCellLockSerial = 1;
+        return _nextCellLockSerial++;
+    }
+
+    private void StampCellLockSerial(int x, int y, int serial)
+    {
+        EnsureCellLockSerial();
+        if (_cellLockSerial != null && IsInside(x, y))
+            _cellLockSerial[x, y] = serial;
+    }
+
+    private int CellLockSerial(int x, int y)
+    {
+        if (_cellLockSerial == null || !IsInside(x, y))
+            return 0;
+        return _cellLockSerial[x, y];
+    }
+
+    private void EnsureCellLockSerial()
+    {
+        if (boardBorder == null)
+            return;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        if (_cellLockSerial != null &&
+            _cellLockSerial.GetLength(0) == w &&
+            _cellLockSerial.GetLength(1) == h)
+            return;
+
+        _cellLockSerial = new int[w, h];
+    }
+
+    private void BeginCellLockSerialRewrite(int w, int h)
+    {
+        EnsureCellLockSerial();
+        _cellLockSerialRewrite = new int[w, h];
+    }
+
+    /// <summary>清除左右贴邻的场上仙人掌格。返回是否清过。</summary>
+    public bool ClearCactusWithLateralNeighbors(string cactusTag = null)
+    {
+        if (!_initialized || boardBorder == null || _kinds == null || _effectIds == null)
+            return false;
+
+        string tag = string.IsNullOrEmpty(cactusTag) ? PieceShape.EffectCactus : cactusTag;
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        var toClear = new System.Collections.Generic.List<Vector2Int>(16);
+
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                if (!HasEffectTag(x, y, tag))
+                    continue;
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    continue;
+                if (!ShouldClearCactusForLateralContact(x, y, tag))
+                    continue;
+
+                toClear.Add(new Vector2Int(x, y));
+            }
+        }
+
+        if (toClear.Count == 0)
+            return false;
+
+        BeginSilentClearBatch();
+        for (int i = 0; i < toClear.Count; i++)
+            ClearCellContentSilent(toClear[i].x, toClear[i].y);
+        EndSilentClearBatch();
+        FinishBatchBoardEdit();
+        return true;
+    }
+
+    /// <summary>正下方不是仙人掌也不是沙子时清除。从下往上，整列失去支撑会一并清掉。</summary>
+    public bool ClearCactusWithoutCactusOrSandBelow(string cactusTag, string sandTag)
+    {
+        if (!_initialized || boardBorder == null || _kinds == null || _effectIds == null)
+            return false;
+
+        string cactus = string.IsNullOrEmpty(cactusTag) ? PieceShape.EffectCactus : cactusTag;
+        string sand = string.IsNullOrEmpty(sandTag) ? PieceShape.EffectSand : sandTag;
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        bool any = false;
+
+        BeginSilentClearBatch();
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (!HasEffectTag(x, y, cactus))
+                    continue;
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    continue;
+                if (IsCactusOrSandCell(x, y - 1, cactus, sand))
+                    continue;
+
+                ClearCellContentSilent(x, y);
+                any = true;
+            }
+        }
+        EndSilentClearBatch();
+
+        if (!any)
+            return false;
+
+        FinishBatchBoardEdit();
+        return true;
+    }
+
+    private bool IsCactusOrSandCell(int x, int y, string cactusTag, string sandTag)
+    {
+        if (!IsInside(x, y) || IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        if (HasEffectTag(x, y, cactusTag))
+            return true;
+        if (HasEffectTag(x, y, sandTag))
+            return true;
+        return HasEffectTag(x, y, PieceShape.EffectSand);
+    }
+
+    /// <summary>活动形状是否为粘液块（只认已 stamp 的 effectId，避免误伤其它库）。</summary>
     public static bool IsSlimeShape(PieceShape shape)
     {
         if (shape == null || string.IsNullOrEmpty(shape.effectId))
@@ -2254,6 +3022,23 @@ public partial class TetrisBoard : MonoBehaviour
         return false;
     }
 
+    /// <summary>硫/非硫：正下方有可吞噬物或硫格时立刻锁定。</summary>
+    public bool ShouldDevourInstantLock(PieceShape shape, int originX, int originY)
+    {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return false;
+        if (shape == null)
+            return false;
+
+        if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return HasSulfurDevourBelow(shape, originX, originY);
+
+        return HasSulfurBelowForNonSulfurDevour(shape, originX, originY);
+    }
+
+    public bool ShouldSulfurInstantLock(PieceShape shape, int originX, int originY) =>
+        ShouldDevourInstantLock(shape, originX, originY);
+
     /// <summary>流体块下落占位：同种流体已占满格、固体碰撞，或（熔岩）含水方块则不可进入。</summary>
     public bool BlocksFluidPiecePlacement(FluidKind kind, int x, int y)
     {
@@ -2285,6 +3070,7 @@ public partial class TetrisBoard : MonoBehaviour
         int w = boardBorder.Width;
         int h = boardBorder.Height;
         bool isFluidPiece = PieceShape.TryGetFluidPieceKind(shape, out FluidKind fluidKind);
+        bool isSulfurMonsterPiece = PieceShape.IsSulfurMonsterEffect(shape.effectId);
 
         for (int lx = 0; lx < PieceShape.Size; lx++)
         {
@@ -2306,14 +3092,732 @@ public partial class TetrisBoard : MonoBehaviour
                     if (BlocksFluidPiecePlacement(fluidKind, bx, by))
                         return false;
                 }
-                else if (BlocksCollision(bx, by) || IsLeafCell(bx, by))
+                else if (BlocksCollision(bx, by) || IsLeafCell(bx, by) ||
+                         (isSulfurMonsterPiece && BlocksSulfurMonsterPiecePlacement(bx, by)))
                 {
                     return false;
                 }
             }
         }
 
+        if (shape.sandFootLocalY != null)
+        {
+            int n = Mathf.Min(shape.sandFootLocalY.Length, PieceShape.Size);
+            for (int lx = 0; lx < n; lx++)
+            {
+                int ly = shape.sandFootLocalY[lx];
+                if (ly == int.MinValue)
+                    continue;
+
+                int bx = originX + lx;
+                int by = originY + ly;
+                if (bx < 0 || bx >= w || by < 0)
+                    return false;
+                if (by >= h)
+                    continue;
+
+                if (BlocksCollision(bx, by) || IsLeafCell(bx, by) ||
+                    (isSulfurMonsterPiece && BlocksSulfurMonsterPiecePlacement(bx, by)))
+                    return false;
+            }
+        }
+
         return true;
+    }
+
+    /// <summary>锁定前：整形状下移覆盖下方可吞噬物或硫格。</summary>
+    public void PrepareLockDevour(PieceShape shape, int originX, int originY, Sprite devouredSprite)
+    {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+        {
+            ClearDevourState();
+            return;
+        }
+
+        if (!_initialized || _kinds == null || shape == null)
+        {
+            ClearDevourState();
+            return;
+        }
+
+        shape.EnsureCells();
+
+        // 先算本轮捕获再整体替换，避免二次 Notify 时先 Clear 导致贴图丢失/错捕
+        Sprite nextDevourSprite = devouredSprite != null ? devouredSprite : _devourDisplaySprite;
+        if (nextDevourSprite != null)
+            SpritePointFilter.Apply(nextDevourSprite);
+
+        Dictionary<long, Sprite> previousUnderlaySprites = _sulfurDevouredUnderlaySprites;
+        var nextCustomSpriteCells = new HashSet<long>();
+        var nextUnderlayLocalCells = new HashSet<long>();
+        var nextUnderlaySprites = new Dictionary<long, Sprite>();
+        int nextDrop = 0;
+
+        bool lockingSulfur = PieceShape.IsSulfurMonsterEffect(shape.effectId);
+
+        if (lockingSulfur && HasSulfurDevourBelow(shape, originX, originY))
+        {
+            int sulfurDrop = ResolveSulfurWholePieceDevourDrop(shape, originX, originY);
+            if (sulfurDrop > 0)
+                nextDrop = sulfurDrop;
+        }
+        else if (!lockingSulfur && CanNonSulfurWholePieceDropBy(shape, originX, originY, 1) &&
+                 HasNonSulfurDevourAfterDrop(shape, originX, originY, 1))
+        {
+            nextDrop = 1;
+        }
+        else if (!lockingSulfur && HasNonSulfurDevourAfterDrop(shape, originX, originY, 0))
+        {
+            nextDrop = 0;
+        }
+
+        if (lockingSulfur && nextDrop > 0)
+        {
+            for (int lx = 0; lx < PieceShape.Size; lx++)
+            {
+                for (int ly = 0; ly < PieceShape.Size; ly++)
+                {
+                    if (!shape.GetCell(lx, ly))
+                        continue;
+
+                    int bx = originX + lx;
+                    int lockY = originY + ly - nextDrop;
+                    if (!IsInside(bx, lockY) || !CanSulfurDevourTargetCell(bx, lockY))
+                        continue;
+
+                    long packed = PackDevourLocalCell(lx, ly);
+                    nextUnderlayLocalCells.Add(packed);
+                    nextCustomSpriteCells.Add(packed);
+                    Sprite captured = CaptureDevouredCellDisplaySprite(bx, lockY);
+                    if (captured == null &&
+                        previousUnderlaySprites != null &&
+                        previousUnderlaySprites.TryGetValue(packed, out Sprite prev) &&
+                        prev != null)
+                        captured = prev;
+                    if (captured != null)
+                    {
+                        SpritePointFilter.Apply(captured);
+                        nextUnderlaySprites[packed] = captured;
+                    }
+                }
+            }
+        }
+
+        if (!lockingSulfur && HasNonSulfurDevourAfterDrop(shape, originX, originY, nextDrop))
+        {
+            for (int lx = 0; lx < PieceShape.Size; lx++)
+            {
+                for (int ly = 0; ly < PieceShape.Size; ly++)
+                {
+                    if (!shape.GetCell(lx, ly))
+                        continue;
+
+                    if (!UsesNonSulfurDevourSpriteAtLock(shape, originX, originY, lx, ly, nextDrop))
+                        continue;
+
+                    long packed = PackDevourLocalCell(lx, ly);
+                    nextCustomSpriteCells.Add(packed);
+                    nextUnderlayLocalCells.Add(packed);
+                }
+            }
+        }
+
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                if (lockingSulfur)
+                    continue;
+
+                int bx = originX + lx;
+                int cellY = originY + ly;
+                if (!IsInside(bx, cellY))
+                    continue;
+
+                if (IsDevourableSulfurLandingCell(bx, cellY) &&
+                    nextDrop <= 0 &&
+                    nextCustomSpriteCells.Count == 0)
+                {
+                    long packed = PackDevourLocalCell(lx, ly);
+                    nextCustomSpriteCells.Add(packed);
+                    nextUnderlayLocalCells.Add(packed);
+                }
+            }
+        }
+
+        if (nextCustomSpriteCells.Count == 0 &&
+            nextDrop == 0 &&
+            nextUnderlayLocalCells.Count == 0)
+        {
+            ClearDevourState();
+            return;
+        }
+
+        ClearDevourState();
+        _devourDisplaySprite = nextDevourSprite;
+        _devouredUseCustomSpriteCells = nextCustomSpriteCells;
+        _sulfurDevourUnderlayLocalCells = nextUnderlayLocalCells;
+        _sulfurDevouredUnderlaySprites = nextUnderlaySprites;
+        _wholePieceDevourDrop = nextDrop;
+
+        if (lockingSulfur && nextDrop > 0)
+            BreakGlassBlockingSulfurDevour(shape, originX, originY, nextDrop);
+    }
+
+    /// <summary>非硫块锁定格落在未吞噬硫格上时使用吞噬贴图（整形状下移后或已重叠硫格）。</summary>
+    private bool UsesNonSulfurDevourSpriteAtLock(
+        PieceShape shape,
+        int originX,
+        int originY,
+        int lx,
+        int ly,
+        int drop)
+    {
+        if (shape == null || drop < 0 || PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return false;
+
+        int bx = originX + lx;
+        int lockY = originY + ly - drop;
+        return IsInside(bx, lockY) && IsDevourableSulfurLandingCell(bx, lockY);
+    }
+
+    private bool HasNonSulfurDevourAfterDrop(PieceShape shape, int originX, int originY, int drop)
+    {
+        if (PieceShape.IsSulfurMonsterEffect(shape?.effectId))
+            return false;
+
+        shape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                if (UsesNonSulfurDevourSpriteAtLock(shape, originX, originY, lx, ly, drop))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasNonSulfurWholePieceDevourBelow(PieceShape shape, int originX, int originY)
+    {
+        if (PieceShape.IsSulfurMonsterEffect(shape?.effectId))
+            return false;
+
+        if (CanNonSulfurWholePieceDropBy(shape, originX, originY, 1) &&
+            HasNonSulfurDevourAfterDrop(shape, originX, originY, 1))
+            return true;
+
+        return HasNonSulfurDevourAfterDrop(shape, originX, originY, 0);
+    }
+
+    private bool HasSulfurBelowForNonSulfurDevour(PieceShape shape, int originX, int originY) =>
+        HasNonSulfurWholePieceDevourBelow(shape, originX, originY);
+
+    private bool TryGetSulfurDevourUnderlaySprite(
+        PieceShape shape,
+        int lx,
+        int ly,
+        int originX,
+        int originY,
+        out Sprite underlaySprite)
+    {
+        underlaySprite = null;
+        if (shape == null || !PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return false;
+
+        long packed = PackDevourLocalCell(lx, ly);
+        if (_sulfurDevourUnderlayLocalCells == null || !_sulfurDevourUnderlayLocalCells.Contains(packed))
+            return false;
+
+        if (_sulfurDevouredUnderlaySprites != null &&
+            _sulfurDevouredUnderlaySprites.TryGetValue(packed, out underlaySprite) &&
+            underlaySprite != null)
+            return true;
+
+        int drop = ResolveWholePieceDevourDrop(shape, originX, originY);
+        if (drop <= 0)
+            return false;
+
+        int bx = originX + lx;
+        int lockY = originY + ly - drop;
+        if (!IsInside(bx, lockY) || !CanSulfurDevourTargetCell(bx, lockY))
+            return false;
+
+        underlaySprite = CaptureDevouredCellDisplaySprite(bx, lockY);
+        return underlaySprite != null;
+    }
+
+    public int ResolveDevourLockY(PieceShape shape, int lx, int ly, int originX, int originY)
+    {
+        if (shape == null)
+            return originY + ly;
+
+        int drop = ResolveWholePieceDevourDrop(shape, originX, originY);
+        return originY + ly - drop;
+    }
+
+    public int ResolveSulfurLockY(PieceShape shape, int lx, int ly, int originX, int originY) =>
+        ResolveDevourLockY(shape, lx, ly, originX, originY);
+
+    private int ResolveWholePieceDevourDrop(PieceShape shape, int originX, int originY)
+    {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return 0;
+
+        if (_wholePieceDevourDrop > 0)
+            return _wholePieceDevourDrop;
+
+        if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return ResolveSulfurWholePieceDevourDrop(shape, originX, originY);
+
+        if (_wholePieceDevourDrop > 0)
+            return _wholePieceDevourDrop;
+
+        if (CanNonSulfurWholePieceDropBy(shape, originX, originY, 1) &&
+            HasNonSulfurDevourAfterDrop(shape, originX, originY, 1))
+            return 1;
+
+        return 0;
+    }
+
+    private bool UsesDevourSpriteLocalCell(PieceShape shape, int originX, int originY, int lx, int ly)
+    {
+        long packed = PackDevourLocalCell(lx, ly);
+        if (_devouredUseCustomSpriteCells != null && _devouredUseCustomSpriteCells.Contains(packed))
+            return true;
+
+        shape.EnsureCells();
+        if (!shape.GetCell(lx, ly))
+            return false;
+
+        int drop = ResolveWholePieceDevourDrop(shape, originX, originY);
+        int bx = originX + lx;
+
+        if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+        {
+            if (_sulfurDevourUnderlayLocalCells != null && _sulfurDevourUnderlayLocalCells.Contains(packed))
+                return true;
+
+            if (drop <= 0)
+                return false;
+
+            int lockY = originY + ly - drop;
+            return IsInside(bx, lockY) && CanSulfurDevourTargetCell(bx, lockY);
+        }
+
+        if (drop >= 0 && UsesNonSulfurDevourSpriteAtLock(shape, originX, originY, lx, ly, drop))
+            return true;
+
+        int cellY = originY + ly;
+        if (IsInside(bx, cellY) && IsDevourableSulfurLandingCell(bx, cellY))
+            return true;
+
+        int belowY = originY + ly - 1;
+        return IsInside(bx, belowY) &&
+               !IsCellInLockingShape(shape, originX, originY, bx, belowY) &&
+               IsDevourableSulfurLandingCell(bx, belowY);
+    }
+
+    private bool HasSulfurDevourBelow(PieceShape shape, int originX, int originY)
+    {
+        shape.EnsureCells();
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int belowY = originY + ly - 1;
+                if (!IsInside(bx, belowY))
+                    continue;
+                if (IsCellInLockingShape(shape, originX, originY, bx, belowY))
+                    continue;
+
+                if (TryFindSulfurDevourTargetBelow(bx, belowY, out _))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>硫吞噬目标：可吞噬且非玻璃、非火焰、非池流体/流体方块（含水固体可吞，水会挤出）。</summary>
+    private bool CanSulfurDevourTargetCell(int x, int y)
+    {
+        if (!CanDevourTargetCell(x, y))
+            return false;
+
+        if (IsFire(x, y) || IsGlass(x, y))
+            return false;
+
+        if (HasPoolFluidCell(x, y))
+            return false;
+
+        if (IsFluidDevourSourceCell(x, y))
+            return false;
+
+        return true;
+    }
+
+    /// <summary>自 startY 向下穿透玻璃，找到首个硫可吞噬格（不穿透空格，避免空中误锁）。</summary>
+    private bool TryFindSulfurDevourTargetBelow(int x, int startY, out int targetY)
+    {
+        targetY = -1;
+        if (!IsInside(x, startY))
+            return false;
+
+        for (int y = startY; y >= 0; y--)
+        {
+            if (!IsInside(x, y))
+                break;
+
+            if (IsGlass(x, y))
+                continue;
+
+            if (CanSulfurDevourTargetCell(x, y))
+            {
+                targetY = y;
+                return true;
+            }
+
+            // 仅穿透玻璃；空格或其它阻挡格均停止，避免高空误探测到底部方块。
+            break;
+        }
+
+        return false;
+    }
+
+    private int ResolveSulfurWholePieceDevourDrop(PieceShape shape, int originX, int originY)
+    {
+        if (shape == null || !PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return 0;
+
+        shape.EnsureCells();
+        int maxDrop = 0;
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int cellY = originY + ly;
+                int belowY = cellY - 1;
+                if (!IsInside(bx, belowY))
+                    continue;
+                if (IsCellInLockingShape(shape, originX, originY, bx, belowY))
+                    continue;
+                if (!TryFindSulfurDevourTargetBelow(bx, belowY, out int targetY))
+                    continue;
+
+                int neededDrop = cellY - targetY;
+                if (neededDrop > maxDrop)
+                    maxDrop = neededDrop;
+            }
+        }
+
+        if (maxDrop <= 0 || !CanSulfurWholePieceDropBy(shape, originX, originY, maxDrop))
+            return 0;
+
+        return maxDrop;
+    }
+
+    /// <summary>硫整 piece 下移吞噬前：清空各列落点与硫块之间的玻璃（仅碎不吞）。</summary>
+    private void BreakGlassBlockingSulfurDevour(PieceShape shape, int originX, int originY, int drop)
+    {
+        if (shape == null || drop <= 0)
+            return;
+
+        shape.EnsureCells();
+        bool changed = false;
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int cellY = originY + ly;
+                int belowY = cellY - 1;
+                if (!TryFindSulfurDevourTargetBelow(bx, belowY, out int targetY))
+                    continue;
+
+                for (int y = belowY; y > targetY; y--)
+                {
+                    if (!IsInside(bx, y) || !IsGlass(bx, y))
+                        continue;
+
+                    ClearCellSilent(bx, y);
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+            FinishBatchBoardEdit();
+    }
+
+    private bool CanSulfurWholePieceDropBy(PieceShape shape, int originX, int originY, int drop)
+    {
+        if (shape == null || drop <= 0 || boardBorder == null)
+            return false;
+
+        shape.EnsureCells();
+        int h = boardBorder.Height;
+
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int by = originY + ly - drop;
+                if (bx < 0 || bx >= boardBorder.Width || by < 0)
+                    return false;
+                if (by >= h)
+                    continue;
+
+                if (IsSulfurAlreadyDevouredCell(bx, by))
+                    return false;
+
+                if (BlocksSulfurMonsterPiecePlacement(bx, by))
+                    return false;
+
+                if (IsGlass(bx, by))
+                    continue;
+
+                if (CanSulfurDevourTargetCell(bx, by))
+                    continue;
+
+                if (BlocksCollision(bx, by))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool CanNonSulfurWholePieceDropBy(PieceShape shape, int originX, int originY, int drop)
+    {
+        if (shape == null || drop <= 0 || boardBorder == null ||
+            PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return false;
+
+        shape.EnsureCells();
+        int h = boardBorder.Height;
+
+        for (int lx = 0; lx < PieceShape.Size; lx++)
+        {
+            for (int ly = 0; ly < PieceShape.Size; ly++)
+            {
+                if (!shape.GetCell(lx, ly))
+                    continue;
+
+                int bx = originX + lx;
+                int by = originY + ly - drop;
+                if (bx < 0 || bx >= boardBorder.Width || by < 0)
+                    return false;
+                if (by >= h)
+                    continue;
+
+                if (IsDevourableSulfurLandingCell(bx, by))
+                    continue;
+
+                if (IsSulfurAlreadyDevouredCell(bx, by))
+                    return false;
+
+                if (BlocksCollision(bx, by) || IsLeafCell(bx, by))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Sprite ResolveDevourLockSprite(
+        PieceShape shape,
+        int lx,
+        int ly,
+        int originX,
+        int originY,
+        Sprite defaultSprite)
+    {
+        if (!UsesDevourSpriteLocalCell(shape, originX, originY, lx, ly))
+            return defaultSprite;
+
+        return _devourDisplaySprite != null ? _devourDisplaySprite : defaultSprite;
+    }
+
+    private void ClearDevourState()
+    {
+        _devouredUseCustomSpriteCells = null;
+        _sulfurDevourUnderlayLocalCells = null;
+        _sulfurDevouredUnderlaySprites = null;
+        _devourDisplaySprite = null;
+        _wholePieceDevourDrop = 0;
+    }
+
+    private static long PackDevourLocalCell(int lx, int ly) => ((long)lx << 32) | (uint)ly;
+
+    public bool IsSulfurMonsterCell(int x, int y) =>
+        HasEffectTag(x, y, PieceShape.EffectSulfurMonster);
+
+    /// <summary>方块处于被吞噬态：本质仍是原方块，仅贴图/展示为吞噬。</summary>
+    public bool IsSulfurAlreadyDevouredCell(int x, int y)
+    {
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData != null &&
+            IsInside(x, y) &&
+            _sulfurDevouredReleaseData[x, y].HasData &&
+            !IsFluidDevouredRelease(_sulfurDevouredReleaseData[x, y]))
+        {
+            return true;
+        }
+
+        if (!IsInside(x, y) || _kinds == null || _kinds[x, y] == BoardCellKind.Empty)
+            return false;
+
+        return _sulfurDevouredUnderlayRenderers != null &&
+               _sulfurDevouredUnderlayRenderers[x, y] != null;
+    }
+
+    /// <summary>玻璃方块处于被吞噬态（按 release 缓存或当前标签判定）。</summary>
+    public bool IsGlassInDevourState(int x, int y)
+    {
+        if (!IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData != null &&
+            IsInside(x, y) &&
+            _sulfurDevouredReleaseData[x, y].HasData)
+        {
+            SulfurDevouredReleaseData release = _sulfurDevouredReleaseData[x, y];
+            if (release.Kind == BoardCellKind.Glass)
+                return true;
+            if (PieceShape.IsGlassEffect(release.EffectId ?? string.Empty))
+                return true;
+        }
+
+        return _kinds[x, y] == BoardCellKind.Glass ||
+               HasEffectTag(x, y, PieceShape.EffectGlass);
+    }
+
+    /// <summary>史莱姆方块处于被硫方怪吞噬态。</summary>
+    public bool IsSlimeInDevourState(int x, int y)
+    {
+        if (!IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData != null &&
+            IsInside(x, y) &&
+            _sulfurDevouredReleaseData[x, y].HasData)
+        {
+            string effectId = _sulfurDevouredReleaseData[x, y].EffectId ?? string.Empty;
+            if (string.Equals(effectId, PieceShape.EffectSlime, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return IsSlime(x, y);
+    }
+
+    /// <summary>场上是否存在处于被吞噬态的史莱姆格。</summary>
+    public bool HasSlimeInDevourState()
+    {
+        if (!_initialized || boardBorder == null)
+            return false;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (IsSlimeInDevourState(x, y))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>场上是否存在任意被硫方怪吞噬态的方块（不含纯流体吞噬）。</summary>
+    public bool HasAnySulfurDevouredCell()
+    {
+        if (!_initialized || boardBorder == null)
+            return false;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>可被非硫块下落覆盖的硫格（未吞噬过其他方块）。硫方怪形状不可穿过或吞噬。</summary>
+    public bool IsDevourableSulfurLandingCell(int x, int y) =>
+        IsSulfurMonsterCell(x, y) && !IsSulfurAlreadyDevouredCell(x, y);
+
+    private bool BlocksSulfurMonsterPiecePlacement(int x, int y) =>
+        IsDevourableSulfurLandingCell(x, y);
+
+    private bool CanDevourTargetCell(int x, int y)
+    {
+        if (!IsInside(x, y) || _kinds == null)
+            return false;
+
+        if (IsBedrock(x, y) || IsSulfurMonsterCell(x, y) || IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        if (CommandBlockSpecialEffect.IsCommandBlockCell(this, x, y))
+            return false;
+
+        // 火焰不可被吞噬（硫落上可覆盖熄灭，但不进入吞噬态）
+        if (_kinds[x, y] == BoardCellKind.Fire)
+            return false;
+
+        if (IsLeafCell(x, y))
+            return true;
+
+        if (_kinds[x, y] != BoardCellKind.Empty)
+            return true;
+
+        if (GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount)
+            return true;
+
+        return GetFluidAmount(FluidKind.Lava, x, y) >= FluidConstants.MinAmount;
+    }
+
+    private static bool IsCellInLockingShape(PieceShape shape, int originX, int originY, int bx, int by)
+    {
+        int lx = bx - originX;
+        int ly = by - originY;
+        if (!PieceShape.IsValid(lx, ly))
+            return false;
+
+        shape.EnsureCells();
+        return shape.GetCell(lx, ly);
     }
 
     /// <summary>
@@ -2345,6 +3849,7 @@ public partial class TetrisBoard : MonoBehaviour
         int fluidLockAmount = 0;
 
         int visualIndex = 0;
+        int cactusLockSerial = CactusSpecialEffect.IsCactusShape(shape) ? AllocateCellLockSerial() : 0;
 
         for (int lx = 0; lx < PieceShape.Size; lx++)
         {
@@ -2354,7 +3859,11 @@ public partial class TetrisBoard : MonoBehaviour
                     continue;
 
                 int bx = originX + lx;
-                int by = originY + ly;
+                int by = ResolveDevourLockY(shape, lx, ly, originX, originY);
+                Sprite cellLockSprite = ResolveDevourLockSprite(shape, lx, ly, originX, originY, lockSprite);
+                SulfurDevouredReleaseData preservedSulfurDevouredRelease = default;
+                if (_sulfurDevouredReleaseData != null && IsInside(bx, by))
+                    preservedSulfurDevouredRelease = _sulfurDevouredReleaseData[bx, by];
 
                 // 涓?RefreshActiveVisuals 鍚屽簭锛氭瘡涓舰鐘舵牸瀵瑰簲涓€涓椿璺冩牸瀛愶紝鍚竟鐣屽
                 SpriteRenderer sr = null;
@@ -2372,6 +3881,13 @@ public partial class TetrisBoard : MonoBehaviour
 
                 if (isFluidPiece)
                 {
+                    if (!MoreSettingsStore.FluidSystem)
+                    {
+                        if (sr != null)
+                            Destroy(sr.gameObject);
+                        continue;
+                    }
+
                     if (fluidKind == FluidKind.Lava && IsWaterCapableOccupiedCell(bx, by))
                     {
                         if (sr != null)
@@ -2406,10 +3922,79 @@ public partial class TetrisBoard : MonoBehaviour
                 bool retainsCellLiquid = PieceShape.IsWaterCapableEffectTag(shape.effectId);
                 bool isLeaf = PieceShape.IsLeafEffectTag(shape.effectId);
                 bool hadWater = GetLiquidAmount(bx, by) >= WaterRuntime.MinLiquid;
+                TryGetSulfurDevourUnderlaySprite(shape, lx, ly, originX, originY, out Sprite sulfurDevouredUnderlaySprite);
 
-                DisplaceAndClearLavaForSolidLock(bx, by);
+                bool useDevourTopSprite = UsesDevourSpriteLocalCell(shape, originX, originY, lx, ly) &&
+                                          _devourDisplaySprite != null;
+                Sprite devourUnderlaySprite = sulfurDevouredUnderlaySprite;
+                if (devourUnderlaySprite == null &&
+                    useDevourTopSprite &&
+                    !PieceShape.IsSulfurMonsterEffect(shape.effectId))
+                {
+                    devourUnderlaySprite = CaptureActiveCellDisplaySprite(sr, lockSprite);
+                }
 
-                if (!retainsCellLiquid && GetFluidAmount(FluidKind.Water, bx, by) > 0)
+                if (PieceShape.IsSulfurMonsterEffect(shape.effectId) &&
+                    useDevourTopSprite &&
+                    devourUnderlaySprite == null)
+                {
+                    int sourceY = ResolveDevourLockY(shape, lx, ly, originX, originY);
+                    devourUnderlaySprite = CaptureDevouredCellDisplaySprite(bx, sourceY);
+                    if (devourUnderlaySprite == null &&
+                        preservedSulfurDevouredRelease.HasData &&
+                        preservedSulfurDevouredRelease.BaseSprite != null)
+                        devourUnderlaySprite = preservedSulfurDevouredRelease.BaseSprite;
+                }
+
+                if (devourUnderlaySprite != null &&
+                    _devourDisplaySprite != null &&
+                    ReferenceEquals(devourUnderlaySprite, _devourDisplaySprite))
+                    devourUnderlaySprite = null;
+
+                if (devourUnderlaySprite != null)
+                    SpritePointFilter.Apply(devourUnderlaySprite);
+
+                bool retainExistingBlockIdentity = false;
+
+                if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+                {
+                    int devourSourceY = ResolveDevourLockY(shape, lx, ly, originX, originY);
+                    if (ShouldCaptureSulfurDevouredReleaseAt(bx, devourSourceY))
+                    {
+                        retainExistingBlockIdentity = true;
+                        Sprite captureUnderlay = devourUnderlaySprite;
+                        if (captureUnderlay == null)
+                            captureUnderlay = CaptureDevouredCellDisplaySprite(bx, devourSourceY);
+                        CaptureSulfurDevouredReleaseData(
+                            bx,
+                            by,
+                            bx,
+                            devourSourceY,
+                            captureUnderlay,
+                            allowWithoutSprite: true);
+                    }
+                }
+                else if (ShouldCaptureSulfurDevouredReleaseFromLockingOntoSulfur(
+                             shape,
+                             originX,
+                             originY,
+                             lx,
+                             ly,
+                             bx,
+                             by,
+                             useDevourTopSprite))
+                {
+                    CaptureSulfurDevouredReleaseFromLockingPiece(bx, by, shape, sr, lockSprite);
+                }
+
+                ClearSulfurDevouredUnderlay(bx, by);
+
+                if (!retainExistingBlockIdentity)
+                    DisplaceAndClearLavaForSolidLock(bx, by);
+
+                if (!retainExistingBlockIdentity &&
+                    !retainsCellLiquid &&
+                    GetFluidAmount(FluidKind.Water, bx, by) > 0)
                 {
                     Color waterTint = default;
                     if (!TryReadLiquidCellTint(bx, by, out waterTint))
@@ -2424,54 +4009,98 @@ public partial class TetrisBoard : MonoBehaviour
                     _renderers[bx, by] = null;
                 }
 
-                _kinds[bx, by] = placeKind;
-                _solidEntity[bx, by] = shape.isSolidEntity;
-                if (_containsWater != null)
-                    _containsWater[bx, by] = false;
-                if (_combustible != null)
+                if (!retainExistingBlockIdentity)
                 {
-                    _combustible[bx, by] = isLeaf
-                        ? GetLiquidAmount(bx, by) < WaterRuntime.MinLiquid
-                        : shape.isCombustible;
-                }
-                if (_obsidian != null)
-                    _obsidian[bx, by] = shape.IsObsidianCell;
-                if (_portalFill != null)
-                    _portalFill[bx, by] = false;
-                if (_animatedFill != null)
-                    _animatedFill[bx, by] = false;
-                if (_burning != null)
-                    _burning[bx, by] = false;
-                if (_burnRemain != null)
-                    _burnRemain[bx, by] = 0f;
-                if (_effectIds != null)
-                    _effectIds[bx, by] = shape.effectId ?? string.Empty;
+                    _kinds[bx, by] = placeKind;
+                    if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+                        _kinds[bx, by] = BoardCellKind.Solid;
+                    _solidEntity[bx, by] = shape.isSolidEntity;
+                    if (_containsWater != null)
+                        _containsWater[bx, by] = false;
+                    if (_combustible != null)
+                    {
+                        _combustible[bx, by] = isLeaf
+                            ? GetLiquidAmount(bx, by) < WaterRuntime.MinLiquid
+                            : shape.isCombustible;
+                    }
+                    if (_obsidian != null)
+                        _obsidian[bx, by] = shape.IsObsidianCell;
+                    if (_portalFill != null)
+                        _portalFill[bx, by] = false;
+                    if (_animatedFill != null)
+                        _animatedFill[bx, by] = false;
+                    if (_burning != null)
+                        _burning[bx, by] = false;
+                    if (_burnRemain != null)
+                        _burnRemain[bx, by] = 0f;
+                    if (_effectIds != null)
+                        _effectIds[bx, by] = shape.effectId ?? string.Empty;
+                    if (cactusLockSerial != 0)
+                        StampCellLockSerial(bx, by, cactusLockSerial);
 
-                if (_sourceLibraryNames != null)
+                    if (_sourceLibraryNames != null)
+                    {
+                        _sourceLibraryNames[bx, by] = shape.sourceLibrary != null
+                            ? shape.sourceLibrary.LibraryName
+                            : string.Empty;
+                    }
+
+                    if (_sourceLibraryTags != null)
+                    {
+                        _sourceLibraryTags[bx, by] = shape.sourceLibrary != null
+                            ? shape.sourceLibrary.LibraryTag
+                            : string.Empty;
+                    }
+                }
+
+                bool applyAnimatedBlock = animateBlock && !useDevourTopSprite && !retainExistingBlockIdentity;
+
+                // 硫锁定吞噬：顶图必须是吞噬贴图。若只 retain 底图身份却不改 _baseSprites，
+                // 末尾 RefreshTopExposedVisuals 会把主渲染刷回被吞方块（日志里会出现「被吞噬态+红石灯贴图」）。
+                bool sulfurDevourLock = PieceShape.IsSulfurMonsterEffect(shape.effectId) &&
+                                       retainExistingBlockIdentity;
+                if (useDevourTopSprite || sulfurDevourLock)
                 {
-                    _sourceLibraryNames[bx, by] = shape.sourceLibrary != null
-                        ? shape.sourceLibrary.LibraryName
-                        : string.Empty;
+                    Sprite devourTop = _devourDisplaySprite != null ? _devourDisplaySprite : cellLockSprite;
+                    if (devourTop != null)
+                        _baseSprites[bx, by] = devourTop;
+                    _topExposedSprites[bx, by] = null;
                 }
-
-                if (_sourceLibraryTags != null)
+                else if (!retainExistingBlockIdentity)
                 {
-                    _sourceLibraryTags[bx, by] = shape.sourceLibrary != null
-                        ? shape.sourceLibrary.LibraryTag
-                        : string.Empty;
+                    Sprite lockBaseSprite = shape.stampedSprite != null ? shape.stampedSprite : cellLockSprite;
+                    _baseSprites[bx, by] = applyAnimatedBlock && shape.stampedSprite != null
+                        ? shape.stampedSprite
+                        : lockBaseSprite;
+                    _topExposedSprites[bx, by] = shape.topExposedSprite;
                 }
-
-                _baseSprites[bx, by] = animateBlock && shape.stampedSprite != null
-                    ? shape.stampedSprite
-                    : lockSprite;
-                _topExposedSprites[bx, by] = shape.topExposedSprite;
 
                 if (sr != null)
-                    AbsorbActiveCell(sr, bx, by, lockSprite);
+                {
+                    if (useDevourTopSprite || sulfurDevourLock)
+                        MaskedSpriteCellVisual.RemoveImmediate(sr);
+                    Sprite absorbSprite = shape.stampedSprite != null ? shape.stampedSprite : cellLockSprite;
+                    if ((useDevourTopSprite || sulfurDevourLock) &&
+                        _baseSprites != null &&
+                        _baseSprites[bx, by] != null)
+                        absorbSprite = _baseSprites[bx, by];
+                    AbsorbActiveCell(sr, bx, by, absorbSprite);
+                    if (useDevourTopSprite || sulfurDevourLock)
+                        ApplyDevourTopPixelPerfect(bx, by);
+                }
                 else
-                    SetLockedVisual(bx, by, lockSprite);
+                {
+                    Sprite placeSprite = shape.stampedSprite != null ? shape.stampedSprite : cellLockSprite;
+                    if ((useDevourTopSprite || sulfurDevourLock) &&
+                        _baseSprites != null &&
+                        _baseSprites[bx, by] != null)
+                        placeSprite = _baseSprites[bx, by];
+                    SetLockedVisual(bx, by, placeSprite);
+                    if (useDevourTopSprite || sulfurDevourLock)
+                        ApplyDevourTopPixelPerfect(bx, by);
+                }
 
-                if (animateBlock)
+                if (applyAnimatedBlock)
                 {
                     MaskedSpriteCellVisual.Apply(
                         _renderers[bx, by],
@@ -2487,15 +4116,38 @@ public partial class TetrisBoard : MonoBehaviour
                         shape.animatedGrayscaleTintColor);
                 }
 
-                if (retainsCellLiquid && GetLiquidAmount(bx, by) >= WaterRuntime.MinLiquid)
-                    RefreshLiquidCellVisual(bx, by);
+                if (devourUnderlaySprite != null)
+                    ApplySulfurDevouredUnderlay(bx, by, devourUnderlaySprite);
 
-                if (retainsCellLiquid)
+                if (preservedSulfurDevouredRelease.HasData &&
+                    !IsFluidDevouredRelease(preservedSulfurDevouredRelease))
+                {
+                    EnsureSulfurDevouredReleaseData();
+                    if (!_sulfurDevouredReleaseData[bx, by].HasData)
+                        _sulfurDevouredReleaseData[bx, by] = preservedSulfurDevouredRelease;
+                }
+
+                if (_sulfurDevouredReleaseData != null &&
+                    IsInside(bx, by) &&
+                    _sulfurDevouredReleaseData[bx, by].HasData &&
+                    !IsFluidDevouredRelease(_sulfurDevouredReleaseData[bx, by]))
+                {
+                    ApplyDevouredStateGameplay(bx, by);
+                }
+                else if (!retainExistingBlockIdentity && retainsCellLiquid &&
+                         GetLiquidAmount(bx, by) >= WaterRuntime.MinLiquid)
+                {
+                    RefreshLiquidCellVisual(bx, by);
+                }
+
+                if (!retainExistingBlockIdentity && retainsCellLiquid)
                     DisplaceAndClearLavaForSolidLock(bx, by);
             }
         }
 
-        // 閿€姣佹湭琚秷鑰楃殑娲昏穬鏍煎瓙锛堥槻寰★級
+        // 销毁未被消耗的活动格子（防漏）。先写入仙人掌下方附加的沙子。
+        PlaceCactusSandFeet(shape, originX, originY, activeCells, ref visualIndex, lockSprite);
+
         if (activeCells != null)
         {
             for (int i = visualIndex; i < activeCells.Count; i++)
@@ -2506,6 +4158,8 @@ public partial class TetrisBoard : MonoBehaviour
         }
 
         RefreshTopExposedVisuals();
+
+        ClearDevourState();
 
         if (isFluidPiece && fluidLockAmount > 0)
         {
@@ -2528,7 +4182,213 @@ public partial class TetrisBoard : MonoBehaviour
         }
     }
 
-    /// <summary>娓呯┖鎸囧畾鏍硷紙鍗犵敤涓庢樉绀猴級銆備緵鏉愯川鏁堟灉妯″潡璋冪敤銆?/summary>
+    /// <summary>仙人掌形状下方附加的沙子格。仙人掌格本身不改标签。</summary>
+    private void PlaceCactusSandFeet(
+        PieceShape shape,
+        int originX,
+        int originY,
+        System.Collections.Generic.List<SpriteRenderer> activeCells,
+        ref int visualIndex,
+        Sprite fallbackSprite)
+    {
+        if (!MoreSettingsStore.PieceSpecialEffects || shape == null || shape.sandFootLocalY == null)
+            return;
+
+        CactusSpecialEffect cactus = CactusSpecialEffect.FindConfigured(shape);
+        if (cactus == null)
+            return;
+
+        Sprite sandSprite = cactus.ResolveSandSprite() ?? fallbackSprite;
+        if (sandSprite == null)
+            return;
+
+        string libraryName = shape.sourceLibrary != null ? shape.sourceLibrary.LibraryName : string.Empty;
+        string libraryTag = shape.sourceLibrary != null ? shape.sourceLibrary.LibraryTag : string.Empty;
+        int n = Mathf.Min(shape.sandFootLocalY.Length, PieceShape.Size);
+        for (int lx = 0; lx < n; lx++)
+        {
+            int ly = shape.sandFootLocalY[lx];
+            if (ly == int.MinValue)
+                continue;
+
+            int bx = originX + lx;
+            int by = originY + ly;
+            SpriteRenderer sr = null;
+            if (activeCells != null && visualIndex < activeCells.Count)
+                sr = activeCells[visualIndex];
+            visualIndex++;
+
+            if (!IsInside(bx, by))
+            {
+                if (sr != null)
+                    Destroy(sr.gameObject);
+                continue;
+            }
+
+            PlaceAppendedSandCell(bx, by, sandSprite, cactus.SandTag, libraryName, libraryTag, sr);
+        }
+    }
+
+    private void PlaceAppendedSandCell(
+        int x,
+        int y,
+        Sprite sprite,
+        string effectId,
+        string libraryName,
+        string libraryTag,
+        SpriteRenderer activeRenderer)
+    {
+        if (!IsInside(x, y) || sprite == null || _kinds == null)
+            return;
+
+        if (!_initialized)
+            Initialize();
+        EnsureLockedRoot();
+
+        DisplaceAndClearLavaForSolidLock(x, y);
+        if (GetFluidAmount(FluidKind.Water, x, y) > 0)
+            ClearFluidSilent(FluidKind.Water, x, y);
+
+        _kinds[x, y] = BoardCellKind.Solid;
+        if (_solidEntity != null)
+            _solidEntity[x, y] = true;
+        if (_combustible != null)
+            _combustible[x, y] = false;
+        if (_containsWater != null)
+            _containsWater[x, y] = false;
+        if (_obsidian != null)
+            _obsidian[x, y] = false;
+        if (_portalFill != null)
+            _portalFill[x, y] = false;
+        if (_animatedFill != null)
+            _animatedFill[x, y] = false;
+        if (_burning != null)
+            _burning[x, y] = false;
+        if (_burnRemain != null)
+            _burnRemain[x, y] = 0f;
+        if (_effectIds != null)
+            _effectIds[x, y] = effectId ?? string.Empty;
+        if (_sourceLibraryNames != null)
+            _sourceLibraryNames[x, y] = libraryName ?? string.Empty;
+        if (_sourceLibraryTags != null)
+            _sourceLibraryTags[x, y] = libraryTag ?? string.Empty;
+        if (_baseSprites != null)
+            _baseSprites[x, y] = sprite;
+        if (_topExposedSprites != null)
+            _topExposedSprites[x, y] = null;
+
+        if (activeRenderer != null)
+            AbsorbActiveCell(activeRenderer, x, y, sprite);
+        else
+            SetLockedVisual(x, y, sprite);
+    }
+
+    /// <summary>命令方块预告可占用的空位：无锁定内容（纯视觉预告不占格）。</summary>
+    public bool IsCommandBlockSpawnSlot(int x, int y) =>
+        IsInside(x, y) && !IsOccupied(x, y);
+
+    /// <summary>
+    /// 在空位写入一格带形状库特效的方块（命令方块生成）。成功返回 true，不自动 RaiseBoardChanged。
+    /// </summary>
+    public bool TryPlaceCommandBlockSpawnCell(int x, int y, PieceShape shape)
+    {
+        if (shape == null || !IsCommandBlockSpawnSlot(x, y) || boardBorder == null)
+            return false;
+
+        if (PieceShape.TryGetFluidPieceKind(shape, out _))
+            return false;
+
+        if (!_initialized || _kinds == null)
+            Initialize();
+        EnsureLockedRoot();
+
+        shape.sourceLibrary?.StampRuntimeMeta(shape);
+
+        BoardCellKind placeKind = shape.IsGlass ? BoardCellKind.Glass : BoardCellKind.Solid;
+        Sprite sprite = shape.stampedSprite != null ? shape.stampedSprite : GetFallbackSprite();
+        if (sprite == null)
+            return false;
+
+        DisplaceAndClearLavaForSolidLock(x, y);
+        if (GetFluidAmount(FluidKind.Water, x, y) > 0)
+        {
+            Color waterTint = default;
+            if (!TryReadLiquidCellTint(x, y, out waterTint))
+                waterTint = ResolveWaterUnderlayTint(x, y);
+            DisplaceLiquidUpward(x, y, waterTint);
+        }
+
+        bool isLeaf = PieceShape.IsLeafEffectTag(shape.effectId);
+        _kinds[x, y] = placeKind;
+        if (_solidEntity != null)
+            _solidEntity[x, y] = shape.isSolidEntity;
+        if (_combustible != null)
+        {
+            _combustible[x, y] = isLeaf
+                ? GetLiquidAmount(x, y) < WaterRuntime.MinLiquid
+                : shape.isCombustible;
+        }
+        if (_containsWater != null)
+            _containsWater[x, y] = false;
+        if (_obsidian != null)
+            _obsidian[x, y] = shape.IsObsidianCell;
+        if (_portalFill != null)
+            _portalFill[x, y] = false;
+        if (_animatedFill != null)
+            _animatedFill[x, y] = false;
+        MarkCommandBlockSpawnedCell(x, y);
+        if (_burning != null)
+            _burning[x, y] = false;
+        if (_burnRemain != null)
+            _burnRemain[x, y] = 0f;
+        if (_fireLifeRemain != null)
+            _fireLifeRemain[x, y] = 0f;
+        if (_effectIds != null)
+            _effectIds[x, y] = shape.effectId ?? string.Empty;
+        if (_sourceLibraryNames != null)
+        {
+            _sourceLibraryNames[x, y] = shape.sourceLibrary != null
+                ? shape.sourceLibrary.LibraryName
+                : string.Empty;
+        }
+
+        if (_sourceLibraryTags != null)
+        {
+            _sourceLibraryTags[x, y] = shape.sourceLibrary != null
+                ? shape.sourceLibrary.LibraryTag
+                : string.Empty;
+        }
+
+        if (_baseSprites != null)
+            _baseSprites[x, y] = sprite;
+        if (_topExposedSprites != null)
+            _topExposedSprites[x, y] = shape.topExposedSprite;
+
+        SetLockedVisual(x, y, sprite);
+
+        bool animateBlock = shape.animatedFrames != null && shape.animatedFrames.Length > 1;
+        if (animateBlock)
+        {
+            MaskedSpriteCellVisual.Apply(
+                _renderers[x, y],
+                shape.stampedSprite,
+                shape.animatedMaskSprite,
+                shape.animatedFrames,
+                shape.animatedFps,
+                boardBorder.CellSize,
+                x,
+                y,
+                boardBorder,
+                shape.useAnimatedGrayscaleTint,
+                shape.animatedGrayscaleTintColor);
+        }
+
+        MarkSilentClearDirtyCell(x, y);
+        WakeAdjacentFluidAfterReaction(x, y);
+        return true;
+    }
+
+    /// <summary>清空指定格（占用与显示）。供材质效果模块调用。</summary>
     public void ClearCell(int x, int y)
     {
         if (!IsInside(x, y) || _kinds == null)
@@ -2538,7 +4398,31 @@ public partial class TetrisBoard : MonoBehaviour
         FinishBatchBoardEdit();
     }
 
-    /// <summary>娓呯┖鏁寸洏鍗犵敤涓庢樉绀猴紙閲嶅紑鐢級銆?/summary>
+    /// <summary>
+    /// 冰块融化：清除冰块实体，写入满格流体水（不自动 Finish；由调用方批量结束）。
+    /// </summary>
+    public bool TryMeltIceCellToWater(int x, int y, string iceTag)
+    {
+        if (!MoreSettingsStore.FluidSystem)
+            return false;
+        if (!IsInside(x, y) || _kinds == null || string.IsNullOrEmpty(iceTag))
+            return false;
+        if (!HasEffectTag(x, y, iceTag))
+            return false;
+
+        if (!_initialized)
+            Initialize();
+
+        ClearCellContentSilent(x, y);
+
+        Color tint = _waterEffect != null
+            ? _waterEffect.SessionTintColor
+            : GrayscaleTintSprite.DefaultWaterTint;
+        AddFluid(FluidKind.Water, x, y, FluidConstants.MaxAmount, tint);
+        return true;
+    }
+
+    /// <summary>清空整盘占用与显示（重新开局）。</summary>
     public void ClearAll()
     {
         if (!_initialized || boardBorder == null || _kinds == null)
@@ -2552,23 +4436,225 @@ public partial class TetrisBoard : MonoBehaviour
                 ClearCellContentSilent(x, y);
         }
 
+        ClearDevourState();
+        PurgeLockedRootOrphans();
         ClearSuppressedPortalRects();
         StopFireAmbientSfx();
+        CommandBlockRuntime.Find(this)?.RefreshPreview();
         FinishBatchBoardEdit();
     }
 
     /// <summary>
-    /// 鏈夐《閮ㄩ湶鍑烘晥鏋滅殑閿佸畾鏍硷細涓婃柟鏃犲疄浣撳垯鐢ㄩ湶鍑鸿创鍥撅紝鏈夊疄浣撳垯鐢ㄥ師璐村浘銆?    /// </summary>
+    /// 清掉 LockedCells 下已脱离数组登记的残留（含硫吞噬 underlay），避免第二局仍叠着旧贴图。
+    /// </summary>
+    private void PurgeLockedRootOrphans()
+    {
+        EnsureLockedRoot();
+        if (_lockedRoot == null)
+            return;
+
+        for (int i = _lockedRoot.childCount - 1; i >= 0; i--)
+        {
+            Transform child = _lockedRoot.GetChild(i);
+            if (child == null)
+                continue;
+            Destroy(child.gameObject);
+        }
+
+        if (_sulfurDevouredUnderlayRenderers != null)
+        {
+            int w = _sulfurDevouredUnderlayRenderers.GetLength(0);
+            int h = _sulfurDevouredUnderlayRenderers.GetLength(1);
+            for (int x = 0; x < w; x++)
+            {
+                for (int y = 0; y < h; y++)
+                    _sulfurDevouredUnderlayRenderers[x, y] = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 积雪覆盖视觉：已积雪土露空时用积雪草；上方有方块时改为土底图（仍记为已积雪，雪期内再露空会立刻回积雪草）。
+    /// 先刷新泥土顶面，再覆盖仍处于积雪态的格。
+    /// </summary>
+    public void ApplySnowCoverVisuals(
+        Sprite snowGrassSprite,
+        Sprite snowLeafSprite,
+        HashSet<long> readySnowGrassCells,
+        HashSet<long> readySnowLeafCells)
+    {
+        if (!_initialized || _kinds == null || _renderers == null || boardBorder == null)
+            return;
+
+        RefreshTopExposedVisuals();
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        float cellSize = boardBorder.CellSize;
+
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                if (_kinds[x, y] == BoardCellKind.Empty)
+                    continue;
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    continue;
+
+                SpriteRenderer sr = _renderers[x, y];
+                if (sr == null)
+                    continue;
+
+                long key = PackCellKey(x, y);
+                Sprite target = null;
+                if (readySnowGrassCells != null &&
+                    readySnowGrassCells.Contains(key) &&
+                    HasEffectTag(x, y, PieceShape.EffectDirt))
+                {
+                    // 上方有方块：显示土底图；露空：积雪草
+                    if (IsOpenAboveForGrass(x, y))
+                        target = snowGrassSprite;
+                    else if (_baseSprites != null)
+                        target = _baseSprites[x, y];
+                }
+                else if (snowLeafSprite != null &&
+                         readySnowLeafCells != null &&
+                         readySnowLeafCells.Contains(key) &&
+                         IsSnowCoverableLeafCell(x, y))
+                {
+                    target = snowLeafSprite;
+                }
+
+                if (target == null || sr.sprite == target)
+                    continue;
+
+                sr.sprite = target;
+                FitToCell(sr, cellSize);
+            }
+        }
+    }
+
+    /// <summary>棋盘格坐标打包键（供积雪草计时等外部跟踪）。</summary>
+    public static long MakeCellKey(int x, int y) => PackCellKey(x, y);
+
+    public static void UnpackCellKey(long key, out int x, out int y)
+    {
+        x = (int)(key >> 32);
+        y = (int)(key & 0xffffffffL);
+    }
+
+    /// <summary>单格恢复积雪前贴图：土走顶面逻辑，普通树叶恢复底图。</summary>
+    public void RestoreSnowCoverCellVisual(int x, int y)
+    {
+        if (!_initialized || _kinds == null || _renderers == null || boardBorder == null)
+            return;
+        if (!IsInside(x, y) || _kinds[x, y] == BoardCellKind.Empty)
+            return;
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return;
+
+        SpriteRenderer sr = _renderers[x, y];
+        if (sr == null)
+            return;
+
+        Sprite target = null;
+        if (HasEffectTag(x, y, PieceShape.EffectDirt))
+        {
+            if (IsOpenAboveForGrass(x, y) &&
+                _topExposedSprites != null &&
+                _topExposedSprites[x, y] != null)
+                target = _topExposedSprites[x, y];
+            else if (_baseSprites != null)
+                target = _baseSprites[x, y];
+        }
+        else if (IsLeafCell(x, y))
+        {
+            target = _baseSprites != null ? _baseSprites[x, y] : null;
+        }
+
+        if (target == null || sr.sprite == target)
+            return;
+
+        sr.sprite = target;
+        FitToCell(sr, boardBorder.CellSize);
+    }
+
+    /// <summary>清除积雪覆盖视觉：泥土恢复顶面逻辑，普通树叶恢复底图。</summary>
+    public void ClearSnowCoverVisuals()
+    {
+        if (!_initialized || _kinds == null || _renderers == null || boardBorder == null)
+            return;
+
+        RefreshTopExposedVisuals();
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        float cellSize = boardBorder.CellSize;
+
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                if (!IsSnowCoverableLeafCell(x, y))
+                    continue;
+
+                SpriteRenderer sr = _renderers[x, y];
+                if (sr == null)
+                    continue;
+
+                Sprite target = _baseSprites != null ? _baseSprites[x, y] : null;
+                if (target == null || sr.sprite == target)
+                    continue;
+
+                sr.sprite = target;
+                FitToCell(sr, cellSize);
+            }
+        }
+    }
+
+    /// <summary>土判定为草：正上方越界，或为空格/火格（无固体/玻璃/树叶等方块）。</summary>
+    public bool IsOpenAboveForGrass(int x, int y)
+    {
+        int aboveY = y + 1;
+        if (!IsInside(x, aboveY))
+            return true;
+
+        if (_kinds == null)
+            return false;
+
+        BoardCellKind kind = _kinds[x, aboveY];
+        return kind == BoardCellKind.Empty || kind == BoardCellKind.Fire;
+    }
+
+    /// <summary>
+    /// 有顶部露出效果的锁定格：上方无实体则用露出贴图，有实体则用原贴图。
+    /// </summary>
     public void RefreshTopExposedVisuals()
+    {
+        if (!_initialized || boardBorder == null)
+            return;
+
+        RefreshTopExposedVisualsInBounds(0, boardBorder.Width - 1, 0, boardBorder.Height - 1);
+    }
+
+    /// <summary>仅刷新矩形范围内的顶面露出贴图（含边界，用于爆炸等局部变更）。</summary>
+    public void RefreshTopExposedVisualsInBounds(int minX, int maxX, int minY, int maxY)
     {
         if (!_initialized || _kinds == null || _renderers == null || boardBorder == null)
             return;
 
         int w = boardBorder.Width;
         int h = boardBorder.Height;
-        for (int x = 0; x < w; x++)
+        minX = Mathf.Clamp(minX, 0, w - 1);
+        maxX = Mathf.Clamp(maxX, 0, w - 1);
+        minY = Mathf.Clamp(minY, 0, h - 1);
+        maxY = Mathf.Clamp(maxY, 0, h - 1);
+        if (minX > maxX || minY > maxY)
+            return;
+
+        for (int x = minX; x <= maxX; x++)
         {
-            for (int y = 0; y < h; y++)
+            for (int y = minY; y <= maxY; y++)
             {
                 if (_kinds[x, y] == BoardCellKind.Empty)
                     continue;
@@ -2589,6 +4675,10 @@ public partial class TetrisBoard : MonoBehaviour
                     ? _baseSprites[x, y]
                     : _topExposedSprites[x, y];
                 if (target == null)
+                    target = _baseSprites[x, y];
+
+                // 被吞噬态只有顶图（吞噬贴图），禁止被顶面逻辑刷回旧底图
+                if (IsSulfurAlreadyDevouredCell(x, y) && _baseSprites[x, y] != null)
                     target = _baseSprites[x, y];
 
                 if (sr.sprite == target)
@@ -2622,6 +4712,9 @@ public partial class TetrisBoard : MonoBehaviour
                 if (_kinds[x, y] == BoardCellKind.Empty)
                     continue;
                 if (!HasEffectTag(x, y, tag))
+                    continue;
+                // 硫吞噬后仍 retain 脚手架标签，禁止刷回落地/悬空贴图
+                if (IsSulfurAlreadyDevouredCell(x, y))
                     continue;
 
                 SpriteRenderer sr = _renderers[x, y];
@@ -2778,6 +4871,9 @@ public partial class TetrisBoard : MonoBehaviour
                     continue;
                 if (!HasEffectTag(x, y, lampTag))
                     continue;
+                // 硫吞噬后仍 retain 红石灯 effectId，点亮刷新绝不能盖回灯贴图
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    continue;
 
                 SpriteRenderer sr = _renderers[x, y];
                 if (sr == null)
@@ -2804,6 +4900,9 @@ public partial class TetrisBoard : MonoBehaviour
                     continue;
 
                 sr.sprite = target;
+                // 同步底图，供吞噬衬底 Capture 取到当前亮/灭态
+                if (_baseSprites != null)
+                    _baseSprites[x, y] = target;
                 FitToCell(sr, boardBorder.CellSize);
             }
         }
@@ -2841,10 +4940,13 @@ public partial class TetrisBoard : MonoBehaviour
         _redstoneLampWasPowered = new bool[w, h];
     }
 
-    /// <summary>鏄惁涓洪摐鍧楁牸锛堟爣绛炬湰韬垨銆屾爣绛?闃舵:杩涘害銆嶇紪鐮侊級銆?/summary>
+    /// <summary>是否为铜块格（标签本身或「标签:阶段:进度」编码）。已被硫方怪吞噬的格不算。</summary>
     public bool IsCopperCell(int x, int y, string copperTag)
     {
         if (string.IsNullOrEmpty(copperTag) || !IsInside(x, y) || _effectIds == null)
+            return false;
+        // 硫吞噬后仍可能 retain 铜块 effectId，氧化刷新绝不能盖回铜块贴图
+        if (IsSulfurAlreadyDevouredCell(x, y))
             return false;
         string id = _effectIds[x, y];
         if (string.IsNullOrEmpty(id))
@@ -2970,6 +5072,9 @@ public partial class TetrisBoard : MonoBehaviour
         int progress,
         CopperSpecialEffect effect)
     {
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return;
+
         stage = Mathf.Clamp(stage, 0, CopperSpecialEffect.StageCount - 1);
         if (progress < 0)
             progress = 0;
@@ -2988,7 +5093,7 @@ public partial class TetrisBoard : MonoBehaviour
         if (sr == null)
             return;
 
-        // 鏈夐《閮ㄩ湶鍑轰笖涓婃柟鏃犲疄浣撴椂浠嶇敤闇插嚭璐村浘
+        // 有顶部露出且上方无实体时仍用露出贴图
         Sprite draw = sprite;
         if (_topExposedSprites != null &&
             _topExposedSprites[x, y] != null &&
@@ -3028,7 +5133,7 @@ public partial class TetrisBoard : MonoBehaviour
                     {
                         if (!shape.GetCell(lx, ly))
                             continue;
-                        if (originX + lx == x && originY + ly == y)
+                        if (originX + lx == x && ResolveDevourLockY(shape, lx, ly, originX, originY) == y)
                         {
                             filledByPiece = true;
                             break;
@@ -3050,9 +5155,44 @@ public partial class TetrisBoard : MonoBehaviour
         return result;
     }
 
+    /// <summary>该行是否已满（锁定后消行判定，用于跳过将被消除格的闪白）。</summary>
+    public bool IsRowFullForLineClear(int rowY)
+    {
+        if (!_initialized || _kinds == null || boardBorder == null)
+            return false;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        if (rowY < 0 || rowY >= h)
+            return false;
+
+        for (int x = 0; x < w; x++)
+        {
+            if (!CountsForLineClear(x, rowY))
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>鍩哄博鏍硷紙娑堣鍚庝笉涓嬭惤锛夈€傝鏁堟灉鏍囩銆屽熀宀┿€嶃€?/summary>
     public bool IsBedrock(int x, int y) =>
         HasEffectTag(x, y, PieceShape.EffectBedrock);
+
+    /// <summary>屏障格：来源形状库名为 Barrier（屏障资源亦常挂基岩标签）。</summary>
+    public bool IsBarrier(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return false;
+
+        string libName = GetSourceLibraryName(x, y);
+        return !string.IsNullOrEmpty(libName) &&
+               string.Equals(libName, "Barrier", System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>铁砧不可砸穿的支撑：基岩、屏障或命令方块。</summary>
+    public bool IsAnvilIndestructibleSupport(int x, int y) =>
+        IsBedrock(x, y) || IsBarrier(x, y) || CommandBlockSpecialEffect.IsCommandBlockCell(this, x, y);
 
     /// <summary>
     /// 清除指定整行（与消行相同），上方方块不压缩下沉。供测试用。
@@ -3088,6 +5228,13 @@ public partial class TetrisBoard : MonoBehaviour
         ClearRowsWithoutCompact(clearSet);
     }
 
+    /// <summary>是否允许消满行（由 GameController 同步）。</summary>
+    public bool LineClearEnabled
+    {
+        get => _lineClearEnabled;
+        set => _lineClearEnabled = value;
+    }
+
     /// <summary>
     /// 娑堣锛氬悓涓€甯у唴鎵惧嚭褰撳墠鎵€鏈夋弧琛屼竴骞舵秷闄ゅ苟娌夐檷锛屾矇闄嶅悗鑻ュ啀鎴愯鍒欑户缁紝
     /// 鐩村埌娌℃湁婊¤涓烘锛堜笉鏄秷瀹屼竴琛屽啀闅斿抚绠椾笅涓€琛岋級銆?    /// </summary>
@@ -3098,7 +5245,7 @@ public partial class TetrisBoard : MonoBehaviour
     public int ClearFullLines(out bool clearedUniqueRow)
     {
         clearedUniqueRow = false;
-        if (!_initialized || _kinds == null || boardBorder == null)
+        if (!_lineClearEnabled || !_initialized || _kinds == null || boardBorder == null)
             return 0;
 
         int totalCleared = 0;
@@ -3142,9 +5289,29 @@ public partial class TetrisBoard : MonoBehaviour
         return seen.Count == w;
     }
 
+    /// <summary>消行成就「各行贴图互不重复」用的方块身份贴图（随机羊毛/玻璃按底图区分）。</summary>
+    private Sprite ResolveLineClearBlockIdentitySprite(int x, int y)
+    {
+        if (_sulfurDevouredReleaseData != null && IsInside(x, y))
+        {
+            SulfurDevouredReleaseData release = _sulfurDevouredReleaseData[x, y];
+            if (release.HasData &&
+                !IsFluidDevouredRelease(release) &&
+                release.BaseSprite != null &&
+                !IsSulfurDevourDisplaySprite(release.BaseSprite))
+                return release.BaseSprite;
+        }
+
+        Sprite fromBase = _baseSprites != null ? _baseSprites[x, y] : null;
+        if (fromBase != null && !IsSulfurDevourDisplaySprite(fromBase))
+            return fromBase;
+
+        return CaptureDevouredCellDisplaySprite(x, y);
+    }
+
     private int GetBlockIdentityKey(int x, int y)
     {
-        Sprite sprite = _baseSprites != null ? _baseSprites[x, y] : null;
+        Sprite sprite = ResolveLineClearBlockIdentitySprite(x, y);
         if (sprite != null)
             return sprite.GetInstanceID();
 
@@ -3194,6 +5361,8 @@ public partial class TetrisBoard : MonoBehaviour
         }
 
         var clearSet = new HashSet<int>(fullRows);
+        bool glassDevourLine = RowSetHasGlassDevourCell(clearSet, w);
+        bool commandBlockSpawnLine = RowSetHasCommandBlockSpawnCell(clearSet, w);
         bool hasBedrock = BoardHasBedrockOutside(clearSet, w, h);
 
         if (hasBedrock)
@@ -3201,7 +5370,81 @@ public partial class TetrisBoard : MonoBehaviour
         else
             CompactBoardAfterLineClear(clearSet, w, h);
 
+        if (glassDevourLine)
+            AchievementSystem.Instance?.NotifyGlassDevourLineCleared();
+        if (commandBlockSpawnLine)
+            AchievementSystem.Instance?.NotifyCommandBlockSpawnLineCleared();
+
         return fullRows.Count;
+    }
+
+    private bool RowSetHasCommandBlockSpawnCell(HashSet<int> clearSet, int w)
+    {
+        if (clearSet == null || clearSet.Count == 0 || _commandBlockSpawnKeys.Count == 0)
+            return false;
+
+        foreach (int y in clearSet)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (IsCommandBlockSpawnedCell(x, y))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool IsCommandBlockSpawnedCell(int x, int y) =>
+        IsInside(x, y) && _commandBlockSpawnKeys.Contains(PackBoardCellKey(x, y));
+
+    private static long PackBoardCellKey(int x, int y) =>
+        ((long)x << 32) | (uint)y;
+
+    private void MarkCommandBlockSpawnedCell(int x, int y)
+    {
+        if (IsInside(x, y))
+            _commandBlockSpawnKeys.Add(PackBoardCellKey(x, y));
+    }
+
+    private void UnmarkCommandBlockSpawnedCell(int x, int y) =>
+        _commandBlockSpawnKeys.Remove(PackBoardCellKey(x, y));
+
+    private void RemapCommandBlockSpawnedCell(int fromX, int fromY, int toX, int toY)
+    {
+        if (!IsCommandBlockSpawnedCell(fromX, fromY))
+            return;
+
+        UnmarkCommandBlockSpawnedCell(fromX, fromY);
+        MarkCommandBlockSpawnedCell(toX, toY);
+    }
+
+    private bool RowSetHasGlassDevourCell(HashSet<int> clearSet, int w)
+    {
+        if (clearSet == null || clearSet.Count == 0)
+            return false;
+
+        foreach (int y in clearSet)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (IsGlassInDevourState(x, y))
+                    return true;
+
+                if (!IsSulfurAlreadyDevouredCell(x, y) || _sulfurDevouredReleaseData == null)
+                    continue;
+
+                SulfurDevouredReleaseData release = _sulfurDevouredReleaseData[x, y];
+                if (!release.HasData || IsFluidDevouredRelease(release))
+                    continue;
+
+                if (release.Kind == BoardCellKind.Glass ||
+                    PieceShape.IsGlassEffect(release.EffectId ?? string.Empty))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private bool BoardHasBedrockOutside(HashSet<int> clearSet, int w, int h)
@@ -3222,6 +5465,12 @@ public partial class TetrisBoard : MonoBehaviour
 
     private void ClearRowsInPlace(HashSet<int> clearSet, int w, int h)
     {
+        ClearRowsForLineClear(clearSet, w, h);
+    }
+
+    /// <summary>消行清格：清除待消行内所有格子（被吞噬态与普通格相同）。</summary>
+    private void ClearRowsForLineClear(HashSet<int> clearSet, int w, int h)
+    {
         for (int y = 0; y < h; y++)
         {
             if (!clearSet.Contains(y))
@@ -3232,10 +5481,97 @@ public partial class TetrisBoard : MonoBehaviour
         }
     }
 
+    private static int ResolveLineClearDestY(int sourceY, HashSet<int> clearSet)
+    {
+        int fall = 0;
+        for (int y = 0; y < sourceY; y++)
+        {
+            if (clearSet.Contains(y))
+                fall++;
+        }
+
+        return sourceY - fall;
+    }
+
+    private void DestroyOrphanedLineClearRenderers(int w, int h)
+    {
+        if (_renderers != null)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (_renderers[x, y] == null)
+                        continue;
+                    Destroy(_renderers[x, y].gameObject);
+                    _renderers[x, y] = null;
+                }
+            }
+        }
+
+        if (_waterUnderlayRenderers != null)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (_waterUnderlayRenderers[x, y] == null)
+                        continue;
+                    Destroy(_waterUnderlayRenderers[x, y].gameObject);
+                    _waterUnderlayRenderers[x, y] = null;
+                }
+            }
+        }
+
+        if (_sulfurDevouredUnderlayRenderers != null)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (_sulfurDevouredUnderlayRenderers[x, y] == null)
+                        continue;
+                    Destroy(_sulfurDevouredUnderlayRenderers[x, y].gameObject);
+                    _sulfurDevouredUnderlayRenderers[x, y] = null;
+                }
+            }
+        }
+
+        if (_liquidRenderers != null)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (_liquidRenderers[x, y] == null)
+                        continue;
+                    Destroy(_liquidRenderers[x, y].gameObject);
+                    _liquidRenderers[x, y] = null;
+                }
+            }
+        }
+
+        if (_lavaRenderers != null)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (_lavaRenderers[x, y] == null)
+                        continue;
+                    Destroy(_lavaRenderers[x, y].gameObject);
+                    _lavaRenderers[x, y] = null;
+                }
+            }
+        }
+    }
+
     /// <summary>鏃犲熀宀╋細鏁磋涓嬪帇锛堝師閫昏緫锛夈€?/summary>
     private void CompactBoardAfterLineClear(HashSet<int> clearSet, int w, int h)
     {
-        ClearRowsInPlace(clearSet, w, h);
+        EnsureSulfurDevouredReleaseData();
+        ClearRowsForLineClear(clearSet, w, h);
+        BeginCellLockSerialRewrite(w, h);
 
         var newKinds = new BoardCellKind[w, h];
         var newSolid = new bool[w, h];
@@ -3256,39 +5592,114 @@ public partial class TetrisBoard : MonoBehaviour
         var newTop = new Sprite[w, h];
         var newRenderers = new SpriteRenderer[w, h];
         var newWaterUnderlayRenderers = new SpriteRenderer[w, h];
+        var newSulfurDevouredUnderlayRenderers = new SpriteRenderer[w, h];
+        var newSulfurDevouredReleaseData = new SulfurDevouredReleaseData[w, h];
         var newLiquidAmount = new byte[w, h];
         var newLeafFillProgress = new byte[w, h];
         var newLiquidRenderers = new SpriteRenderer[w, h];
         var newLavaAmount = new byte[w, h];
         var newLavaTints = new Color[w, h];
         var newLavaRenderers = new SpriteRenderer[w, h];
-        int writeY = 0;
+        var occupied = new bool[w, h];
 
-        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
         {
-            if (clearSet.Contains(y))
-                continue;
-
-            for (int x = 0; x < w; x++)
-                CopyCellToBuffers(
-                    x, y, x, writeY,
-                    newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
-                    newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
-                    newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers,
-                    newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
-                    newLavaAmount, newLavaTints, newLavaRenderers);
-
-            writeY++;
+            CopyLineClearColumnToBuffers(
+                x,
+                clearSet,
+                w,
+                h,
+                occupied,
+                newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
+                newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
+                newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+                newSulfurDevouredReleaseData,
+                newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
+                newLavaAmount, newLavaTints, newLavaRenderers);
         }
+
+        DestroyOrphanedLineClearRenderers(w, h);
 
         ApplyBoardBuffers(
             newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
             newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
-            newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers,
+            newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+            newSulfurDevouredReleaseData,
             newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
             newLavaAmount, newLavaTints, newLavaRenderers);
+        RefreshTopExposedVisuals();
         RefreshAllLiquidVisuals();
         RefreshAllFluidVisuals(FluidKind.Lava);
+    }
+
+    /// <summary>单列消行压缩：上方方块整行下落。</summary>
+    private void CopyLineClearColumnToBuffers(
+        int x,
+        HashSet<int> clearSet,
+        int w,
+        int h,
+        bool[,] occupied,
+        BoardCellKind[,] newKinds,
+        bool[,] newSolid,
+        bool[,] newCombustible,
+        bool[,] newContainsWater,
+        Color[,] newWaterTints,
+        bool[,] newObsidian,
+        bool[,] newNetherrackFireDoused,
+        bool[,] newPortal,
+        bool[,] newAnimated,
+        bool[,] newBurning,
+        float[,] newBurnRemain,
+        float[,] newFireLife,
+        string[,] newEffectIds,
+        string[,] newLibNames,
+        string[,] newLibTags,
+        Sprite[,] newBase,
+        Sprite[,] newTop,
+        SpriteRenderer[,] newRenderers,
+        SpriteRenderer[,] newWaterUnderlayRenderers,
+        SpriteRenderer[,] newSulfurDevouredUnderlayRenderers,
+        SulfurDevouredReleaseData[,] newSulfurDevouredReleaseData,
+        byte[,] newLiquidAmount,
+        byte[,] newLeafFillProgress,
+        SpriteRenderer[,] newLiquidRenderers,
+        byte[,] newLavaAmount,
+        Color[,] newLavaTints,
+        SpriteRenderer[,] newLavaRenderers)
+    {
+        for (int sourceY = 0; sourceY < h; sourceY++)
+        {
+            if (_kinds[x, sourceY] == BoardCellKind.Empty && !HasPoolFluidCell(x, sourceY))
+                continue;
+
+            int destY = ResolveLineClearDestY(sourceY, clearSet);
+            if (destY < 0 || destY >= h)
+                continue;
+
+            while (destY < h && occupied[x, destY])
+                destY++;
+
+            if (destY >= h)
+                continue;
+
+            CopyCellToBuffers(
+                x, sourceY, x, destY,
+                newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
+                newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
+                newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+                newSulfurDevouredReleaseData,
+                newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
+                newLavaAmount, newLavaTints, newLavaRenderers);
+            occupied[x, destY] = true;
+        }
+    }
+
+    private static string SanitizeReleasedEffectId(string effectId)
+    {
+        if (string.IsNullOrEmpty(effectId) || PieceShape.IsSulfurMonsterEffect(effectId))
+            return string.Empty;
+
+        return effectId;
     }
 
     /// <summary>
@@ -3296,6 +5707,10 @@ public partial class TetrisBoard : MonoBehaviour
     /// 2) 鍙粺璁°€屾湰鍒椾笅鏂规渶杩戝熀宀┿€嶄箣涓婄殑娑堣鏁帮紝鏁呭熀宀╀笂鏂逛笉浼氳鍩哄博涓嬫柟娑堣鎷戒笅锛?    /// 3) 钀界偣涓嶄細钀藉埌鍩哄博鍙婁互涓嬨€?    /// </summary>
     private void CompactBoardAfterLineClearWithBedrock(HashSet<int> clearSet, int w, int h)
     {
+        EnsureSulfurDevouredReleaseData();
+        ClearRowsForLineClear(clearSet, w, h);
+        BeginCellLockSerialRewrite(w, h);
+
         var newKinds = new BoardCellKind[w, h];
         var newSolid = new bool[w, h];
         var newCombustible = new bool[w, h];
@@ -3315,6 +5730,8 @@ public partial class TetrisBoard : MonoBehaviour
         var newTop = new Sprite[w, h];
         var newRenderers = new SpriteRenderer[w, h];
         var newWaterUnderlayRenderers = new SpriteRenderer[w, h];
+        var newSulfurDevouredUnderlayRenderers = new SpriteRenderer[w, h];
+        var newSulfurDevouredReleaseData = new SulfurDevouredReleaseData[w, h];
         var newLiquidAmount = new byte[w, h];
         var newLeafFillProgress = new byte[w, h];
         var newLiquidRenderers = new SpriteRenderer[w, h];
@@ -3337,14 +5754,15 @@ public partial class TetrisBoard : MonoBehaviour
                     x, y, x, y,
                     newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
                     newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
-                    newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers,
+                    newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+                    newSulfurDevouredReleaseData,
                     newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
                     newLavaAmount, newLavaTints, newLavaRenderers);
                 occupied[x, y] = true;
             }
         }
 
-        // 2) 鍏跺畠鏍硷細鍚岃鍚岃惤宸紙鏁磋涓嬬Щ锛夛紝鍐嶈鏈垪鍩哄博鎵樹綇
+        // 2) 其它格：整行下落，再被本列基岩托住
         for (int y = 0; y < h; y++)
         {
             if (clearSet.Contains(y))
@@ -3352,7 +5770,7 @@ public partial class TetrisBoard : MonoBehaviour
 
             for (int x = 0; x < w; x++)
             {
-                if (_kinds[x, y] == BoardCellKind.Empty)
+                if (_kinds[x, y] == BoardCellKind.Empty && !HasPoolFluidCell(x, y))
                     continue;
                 if (IsBedrock(x, y))
                     continue;
@@ -3382,6 +5800,12 @@ public partial class TetrisBoard : MonoBehaviour
                         _waterUnderlayRenderers[x, y] = null;
                     }
 
+                    if (_sulfurDevouredUnderlayRenderers != null && _sulfurDevouredUnderlayRenderers[x, y] != null)
+                    {
+                        Destroy(_sulfurDevouredUnderlayRenderers[x, y].gameObject);
+                        _sulfurDevouredUnderlayRenderers[x, y] = null;
+                    }
+
                     if (_liquidRenderers != null && _liquidRenderers[x, y] != null)
                     {
                         Destroy(_liquidRenderers[x, y].gameObject);
@@ -3395,62 +5819,24 @@ public partial class TetrisBoard : MonoBehaviour
                     x, y, x, targetY,
                     newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
                     newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
-                    newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers,
+                    newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+                    newSulfurDevouredReleaseData,
                     newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
                     newLavaAmount, newLavaTints, newLavaRenderers);
                 occupied[x, targetY] = true;
             }
         }
 
-        // 3) 未迁走的旧渲染（含消行行）销毁
-        if (_renderers != null)
-        {
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (_renderers[x, y] == null)
-                        continue;
-                    Destroy(_renderers[x, y].gameObject);
-                    _renderers[x, y] = null;
-                }
-            }
-        }
-
-        if (_waterUnderlayRenderers != null)
-        {
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (_waterUnderlayRenderers[x, y] == null)
-                        continue;
-                    Destroy(_waterUnderlayRenderers[x, y].gameObject);
-                    _waterUnderlayRenderers[x, y] = null;
-                }
-            }
-        }
-
-        if (_liquidRenderers != null)
-        {
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (_liquidRenderers[x, y] == null)
-                        continue;
-                    Destroy(_liquidRenderers[x, y].gameObject);
-                    _liquidRenderers[x, y] = null;
-                }
-            }
-        }
+        DestroyOrphanedLineClearRenderers(w, h);
 
         ApplyBoardBuffers(
             newKinds, newSolid, newCombustible, newContainsWater, newWaterTints, newObsidian, newNetherrackFireDoused,
             newPortal, newAnimated, newBurning, newBurnRemain, newFireLife,
-            newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers,
+            newEffectIds, newLibNames, newLibTags, newBase, newTop, newRenderers, newWaterUnderlayRenderers, newSulfurDevouredUnderlayRenderers,
+            newSulfurDevouredReleaseData,
             newLiquidAmount, newLeafFillProgress, newLiquidRenderers,
             newLavaAmount, newLavaTints, newLavaRenderers);
+        RefreshTopExposedVisuals();
         RefreshAllLiquidVisuals();
         RefreshAllFluidVisuals(FluidKind.Lava);
     }
@@ -3512,6 +5898,8 @@ public partial class TetrisBoard : MonoBehaviour
         Sprite[,] newTop,
         SpriteRenderer[,] newRenderers,
         SpriteRenderer[,] newWaterUnderlayRenderers,
+        SpriteRenderer[,] newSulfurDevouredUnderlayRenderers,
+        SulfurDevouredReleaseData[,] newSulfurDevouredReleaseData,
         byte[,] newLiquidAmount,
         byte[,] newLeafFillProgress,
         SpriteRenderer[,] newLiquidRenderers,
@@ -3534,21 +5922,66 @@ public partial class TetrisBoard : MonoBehaviour
         newBurning[toX, toY] = _burning != null && _burning[fromX, fromY];
         newBurnRemain[toX, toY] = _burnRemain != null ? _burnRemain[fromX, fromY] : 0f;
         newFireLife[toX, toY] = _fireLifeRemain != null ? _fireLifeRemain[fromX, fromY] : 0f;
-        newEffectIds[toX, toY] = _effectIds != null ? _effectIds[fromX, fromY] : null;
+        string copiedEffectId = _effectIds != null ? _effectIds[fromX, fromY] : null;
+        if (!IsSulfurMonsterCell(fromX, fromY))
+            copiedEffectId = SanitizeReleasedEffectId(copiedEffectId ?? string.Empty);
+        newEffectIds[toX, toY] = copiedEffectId;
         newLibNames[toX, toY] = _sourceLibraryNames != null ? _sourceLibraryNames[fromX, fromY] : null;
         newLibTags[toX, toY] = _sourceLibraryTags != null ? _sourceLibraryTags[fromX, fromY] : null;
         newBase[toX, toY] = _baseSprites != null ? _baseSprites[fromX, fromY] : null;
         newTop[toX, toY] = _topExposedSprites != null ? _topExposedSprites[fromX, fromY] : null;
+        RemapCommandBlockSpawnedCell(fromX, fromY, toX, toY);
 
         SpriteRenderer sr = _renderers != null ? _renderers[fromX, fromY] : null;
         newRenderers[toX, toY] = sr;
         if (sr != null)
         {
             sr.gameObject.name = $"Cell_{toX}_{toY}";
-            sr.transform.localPosition = boardBorder.CellToLocal(toX, toY);
             sr.sortingOrder = 64 - toY;
             sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
             RefreshBurnOverlaySorting(sr, toY);
+
+            bool hasMaskedAnim = MaskedSpriteCellVisual.HasMaskedAnimation(sr);
+            if (hasMaskedAnim)
+            {
+                // 蒙版动画格根节点 scale=1、sprite=null；勿按底图重 fit，否则闪白/动画会被拆坏
+                sr.transform.localScale = Vector3.one;
+                sr.transform.localPosition = boardBorder.CellToLocal(toX, toY);
+                MaskedSpriteCellVisual.RefreshSorting(sr);
+                MaskedSpriteCellVisual.EnsurePlayfieldTopClip(
+                    sr,
+                    boardBorder,
+                    boardBorder.CellSize);
+            }
+            else if (_baseSprites != null &&
+                     _baseSprites[fromX, fromY] != null &&
+                     !IsSulfurMonsterCell(fromX, fromY) &&
+                     !(_animatedFill != null && _animatedFill[fromX, fromY]) &&
+                     sr.sprite != _baseSprites[fromX, fromY])
+            {
+                MaskedSpriteCellVisual.Remove(sr);
+                sr.sprite = _baseSprites[fromX, fromY];
+                FitToCellCenteredAt(sr, boardBorder.CellSize, boardBorder.CellToLocal(toX, toY));
+            }
+            else
+            {
+                // 保留 FitToCellCentered 的 pivot 补偿，只下移格心
+                Vector3 anchor = boardBorder.CellToLocal(toX, toY);
+                if (sr.sprite != null)
+                {
+                    Vector3 center = sr.sprite.bounds.center;
+                    Vector3 scale = sr.transform.localScale;
+                    sr.transform.localPosition = anchor + new Vector3(
+                        -center.x * scale.x,
+                        -center.y * scale.y,
+                        0f);
+                }
+                else
+                {
+                    sr.transform.localPosition = anchor;
+                }
+            }
+
             if (_renderers != null)
                 _renderers[fromX, fromY] = null;
         }
@@ -3574,6 +6007,45 @@ public partial class TetrisBoard : MonoBehaviour
             Destroy(underlaySr.gameObject);
             if (_waterUnderlayRenderers != null)
                 _waterUnderlayRenderers[fromX, fromY] = null;
+        }
+
+        SpriteRenderer sulfurUnderlaySr = _sulfurDevouredUnderlayRenderers != null
+            ? _sulfurDevouredUnderlayRenderers[fromX, fromY]
+            : null;
+        bool keepSulfurDevouredUnderlay = sulfurUnderlaySr != null &&
+                                          sr != null &&
+                                          newKinds[toX, toY] != BoardCellKind.Empty &&
+                                          (IsSulfurAlreadyDevouredCell(fromX, fromY) ||
+                                           IsGlassInDevourState(fromX, fromY));
+        if (keepSulfurDevouredUnderlay)
+        {
+            newSulfurDevouredUnderlayRenderers[toX, toY] = sulfurUnderlaySr;
+            sulfurUnderlaySr.gameObject.name = $"{SulfurDevouredUnderlayVisual.UnderlayRootName}_{toX}_{toY}";
+            SulfurDevouredUnderlayVisual.SyncUnderlayTransform(
+                sulfurUnderlaySr,
+                boardBorder.CellToLocal(toX, toY),
+                sr,
+                64 - toY,
+                boardBorder.CellSize);
+            if (_sulfurDevouredUnderlayRenderers != null)
+                _sulfurDevouredUnderlayRenderers[fromX, fromY] = null;
+
+            SpritePointFilter.FitToCellCenteredPixelPerfect(
+                sr,
+                boardBorder.CellSize,
+                boardBorder.CellToLocal(toX, toY));
+        }
+        else if (sulfurUnderlaySr != null)
+        {
+            Destroy(sulfurUnderlaySr.gameObject);
+            if (_sulfurDevouredUnderlayRenderers != null)
+                _sulfurDevouredUnderlayRenderers[fromX, fromY] = null;
+        }
+
+        if (newSulfurDevouredReleaseData != null && _sulfurDevouredReleaseData != null)
+        {
+            newSulfurDevouredReleaseData[toX, toY] = _sulfurDevouredReleaseData[fromX, fromY];
+            _sulfurDevouredReleaseData[fromX, fromY] = default;
         }
 
         byte liquidAmount = _liquidAmount != null ? _liquidAmount[fromX, fromY] : (byte)0;
@@ -3637,6 +6109,18 @@ public partial class TetrisBoard : MonoBehaviour
             if (_lavaRenderers != null)
                 _lavaRenderers[fromX, fromY] = null;
         }
+
+        if (_cellLockSerial != null &&
+            _cellLockSerialRewrite != null &&
+            fromX >= 0 &&
+            fromY >= 0 &&
+            fromX < _cellLockSerial.GetLength(0) &&
+            fromY < _cellLockSerial.GetLength(1) &&
+            toX >= 0 &&
+            toY >= 0 &&
+            toX < _cellLockSerialRewrite.GetLength(0) &&
+            toY < _cellLockSerialRewrite.GetLength(1))
+            _cellLockSerialRewrite[toX, toY] = _cellLockSerial[fromX, fromY];
     }
 
     private static bool IsWaterCapableOccupiedAt(
@@ -3674,6 +6158,8 @@ public partial class TetrisBoard : MonoBehaviour
         Sprite[,] newTop,
         SpriteRenderer[,] newRenderers,
         SpriteRenderer[,] newWaterUnderlayRenderers,
+        SpriteRenderer[,] newSulfurDevouredUnderlayRenderers,
+        SulfurDevouredReleaseData[,] newSulfurDevouredReleaseData,
         byte[,] newLiquidAmount,
         byte[,] newLeafFillProgress,
         SpriteRenderer[,] newLiquidRenderers,
@@ -3702,10 +6188,17 @@ public partial class TetrisBoard : MonoBehaviour
         _topExposedSprites = newTop;
         _renderers = newRenderers;
         _waterUnderlayRenderers = newWaterUnderlayRenderers;
+        _sulfurDevouredUnderlayRenderers = newSulfurDevouredUnderlayRenderers;
+        _sulfurDevouredReleaseData = newSulfurDevouredReleaseData;
         _liquidRenderers = newLiquidRenderers;
         _lavaAmount = newLavaAmount;
         _lavaTints = newLavaTints;
         _lavaRenderers = newLavaRenderers;
+        if (_cellLockSerialRewrite != null)
+        {
+            _cellLockSerial = _cellLockSerialRewrite;
+            _cellLockSerialRewrite = null;
+        }
     }
 
     /// <summary>褰撳墠浼犻€侀棬濉厖鏍兼暟閲忋€?/summary>
@@ -3954,6 +6447,15 @@ public partial class TetrisBoard : MonoBehaviour
                 {
                     if (!_portalFill[x, y])
                         continue;
+                    // 已被硫吞噬的格仍可能带 portal 标记残留；不可整格清掉
+                    if (IsSulfurAlreadyDevouredCell(x, y))
+                    {
+                        _portalFill[x, y] = false;
+                        if (_animatedFill != null)
+                            _animatedFill[x, y] = false;
+                        continue;
+                    }
+
                     ClearCellContentSilent(x, y);
                 }
             }
@@ -4058,6 +6560,7 @@ public partial class TetrisBoard : MonoBehaviour
             _portalFill[x, y] = false;
         if (_animatedFill != null)
             _animatedFill[x, y] = false;
+        UnmarkCommandBlockSpawnedCell(x, y);
         if (_obsidian != null)
             _obsidian[x, y] = false;
         if (_netherrackFireDoused != null)
@@ -4070,6 +6573,8 @@ public partial class TetrisBoard : MonoBehaviour
             _fireLifeRemain[x, y] = 0f;
         if (_effectIds != null)
             _effectIds[x, y] = null;
+        if (_cellLockSerial != null && IsInside(x, y))
+            _cellLockSerial[x, y] = 0;
         if (_sourceLibraryNames != null)
             _sourceLibraryNames[x, y] = null;
         if (_sourceLibraryTags != null)
@@ -4079,24 +6584,30 @@ public partial class TetrisBoard : MonoBehaviour
         if (_topExposedSprites != null)
             _topExposedSprites[x, y] = null;
 
+        ClearSulfurDevouredReleaseData(x, y);
+
         ClearLiquidSilent(x, y);
         ClearFluidSilent(FluidKind.Lava, x, y);
 
         if (_renderers != null && _renderers[x, y] != null)
         {
             WaterFilledCellVisual.RemoveLegacyChildUnderlay(_renderers[x, y].transform);
-            Destroy(_renderers[x, y].gameObject);
+            DestroyCellVisualImmediate(_renderers[x, y].gameObject);
             _renderers[x, y] = null;
         }
 
         if (_waterUnderlayRenderers != null && _waterUnderlayRenderers[x, y] != null)
         {
-            Destroy(_waterUnderlayRenderers[x, y].gameObject);
+            DestroyCellVisualImmediate(_waterUnderlayRenderers[x, y].gameObject);
             _waterUnderlayRenderers[x, y] = null;
         }
 
+        ClearSulfurDevouredUnderlay(x, y);
+
         if (_redstoneLampWasPowered != null)
             _redstoneLampWasPowered[x, y] = false;
+
+        MarkSilentClearDirtyCell(x, y);
 
         if (clearedSupport)
         {
@@ -4123,7 +6634,7 @@ public partial class TetrisBoard : MonoBehaviour
     /// <summary>
     /// 地狱岩自然上方生火：上方无固体/玻璃时在正上方刷空格火。
     /// 不清除「着火可燃块」上方生成的火。不触发 BoardChanged。
-    /// 被水浇灭过的地狱岩不再自燃。
+    /// 被水浇灭过的地狱岩不再自燃；雨天仍可燃烧（雨不浇灭地狱岩火）。
     /// </summary>
     public void RefreshNetherrackFires(NetherrackSpecialEffect effect)
     {
@@ -4142,7 +6653,10 @@ public partial class TetrisBoard : MonoBehaviour
                     continue;
 
                 if (HasLavaForSpecialEffect(x, y))
+                {
+                    ClearFireCellPreservingPoolLava(x, y);
                     continue;
+                }
 
                 int belowY = y - 1;
                 if (!HasFireSupportBelow(x, belowY) && !SupportsPersistentFireBelow(x, belowY))
@@ -4270,7 +6784,7 @@ public partial class TetrisBoard : MonoBehaviour
 
     /// <summary>
     /// 鏀剧疆闈炲疄浣撴爲鍙讹紙鍥轰綋鏄剧ず/娑堣锛屼絾涓嶆爣璁颁负瀹炰綋鏂瑰潡锛夈€?    /// 鍙啓鍏ョ┖鏍硷紝涔熷彲瑕嗙洊鐏劙銆?    /// </summary>
-    public void PlaceNonSolidLeaf(int x, int y, Sprite sprite, string effectTag)
+    public void PlaceNonSolidLeaf(int x, int y, Sprite sprite, string effectTag, string sourceLibraryName = null)
     {
         if (!IsInside(x, y) || sprite == null || _kinds == null)
             return;
@@ -4332,7 +6846,7 @@ public partial class TetrisBoard : MonoBehaviour
         if (_effectIds != null)
             _effectIds[x, y] = effectTag ?? PieceShape.EffectLeaf;
         if (_sourceLibraryNames != null)
-            _sourceLibraryNames[x, y] = string.Empty;
+            _sourceLibraryNames[x, y] = sourceLibraryName ?? string.Empty;
         if (_sourceLibraryTags != null)
             _sourceLibraryTags[x, y] = string.Empty;
         if (_baseSprites != null)
@@ -4480,10 +6994,113 @@ public partial class TetrisBoard : MonoBehaviour
         if (!IsInside(x, y) || _combustible == null)
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(x, y))
+            return false;
+
+        // 仿 MC 雨打露天：每列最上方方块临时不可燃
+        if (IsRainExposedColumnTop(x, y))
+            return false;
+
         if (IsLeafCell(x, y))
             return GetLiquidAmount(x, y) < WaterRuntime.MinLiquid;
 
         return _combustible[x, y];
+    }
+
+    /// <summary>
+    /// 雨天时，每列最高的实体方块视为露天（仿 MC canSeeSky），临时不可燃并熄灭其上火焰。
+    /// 地狱岩正上方火焰例外：雨天仍可燃烧（未被水永久浇灭时）。
+    /// </summary>
+    public bool TickRainExposedColumnTops()
+    {
+        if (!_initialized || boardBorder == null || _kinds == null)
+            return false;
+        if (!IsVisuallyRainingNow())
+            return false;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        bool changed = false;
+
+        for (int x = 0; x < w; x++)
+        {
+            if (!TryGetColumnTopBlockY(x, h, out int topY))
+                continue;
+
+            // 露天空格火：顶格正上方的火焰格也应被雨熄灭（仿 MC 雨淋火）
+            // 地狱岩火除外：雨浇不灭（水浇灭仍走永久 doused）
+            int aboveY = topY + 1;
+            if (IsInside(x, aboveY) &&
+                _kinds[x, aboveY] == BoardCellKind.Fire &&
+                !IsRainImmuneNetherrackFireSupport(x, topY))
+            {
+                ClearCellContentSilent(x, aboveY);
+                changed = true;
+            }
+
+            if (IsBurning(x, topY))
+            {
+                Extinguish(x, topY);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>未永久浇灭的地狱岩：雨天仍可托住正上方火焰。</summary>
+    private bool IsRainImmuneNetherrackFireSupport(int x, int y) =>
+        HasEffectTag(x, y, PieceShape.EffectNetherrack) && !IsNetherrackFireDoused(x, y);
+
+    /// <summary>该格是否为当前列最上方的方块（雨天露天判定）。</summary>
+    public bool IsRainExposedColumnTop(int x, int y)
+    {
+        if (!IsInside(x, y) || !IsVisuallyRainingNow())
+            return false;
+        if (!IsColumnBlockCell(x, y))
+            return false;
+
+        int h = boardBorder != null ? boardBorder.Height : 0;
+        for (int yy = y + 1; yy < h; yy++)
+        {
+            if (IsColumnBlockCell(x, yy))
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool TryGetColumnTopBlockY(int x, int height, out int topY)
+    {
+        topY = -1;
+        for (int y = height - 1; y >= 0; y--)
+        {
+            if (!IsColumnBlockCell(x, y))
+                continue;
+            topY = y;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsColumnBlockCell(int x, int y)
+    {
+        if (!IsInside(x, y) || _kinds == null)
+            return false;
+        BoardCellKind kind = _kinds[x, y];
+        if (kind == BoardCellKind.Empty || kind == BoardCellKind.Fire)
+            return false;
+        return true;
+    }
+
+    private bool IsVisuallyRainingNow()
+    {
+        if (_weatherRuntime == null)
+            _weatherRuntime = FindObjectOfType<WeatherRuntime>();
+        if (_weatherRuntime == null)
+            _weatherRuntime = WeatherRuntime.EnsureInScene(boardBorder);
+        return _weatherRuntime != null && _weatherRuntime.IsVisuallyRaining;
     }
 
     public bool IsBurning(int x, int y)
@@ -4613,8 +7230,16 @@ public partial class TetrisBoard : MonoBehaviour
                 if (_kinds[x, y] != BoardCellKind.Fire)
                     continue;
 
+                // 火与岩浆同格：灭火保留熔岩（不永续托火）
+                if (HasLavaForSpecialEffect(x, y))
+                {
+                    ClearFireCellPreservingPoolLava(x, y);
+                    anyCleared = true;
+                    continue;
+                }
+
                 int belowY = y - 1;
-                if (HasLavaForSpecialEffect(x, y) || SupportsPersistentFireBelow(x, belowY))
+                if (SupportsPersistentFireBelow(x, belowY))
                 {
                     _fireLifeRemain[x, y] = -1f;
                     TryIgnitePersistentFireSupport(x, y, profile);
@@ -4883,9 +7508,18 @@ public partial class TetrisBoard : MonoBehaviour
         if (_renderers == null || _renderers[x, y] == null)
             return;
 
-        Transform child = _renderers[x, y].transform.Find(BurnOverlayName);
+        StripBurnOverlayFromRenderer(_renderers[x, y]);
+    }
+
+    /// <summary>从任意渲染器上移除燃烧火焰子物体（脱离下落时用）。</summary>
+    public static void StripBurnOverlayFromRenderer(SpriteRenderer parent)
+    {
+        if (parent == null)
+            return;
+
+        Transform child = parent.transform.Find(BurnOverlayName);
         if (child != null)
-            Destroy(child.gameObject);
+            Object.Destroy(child.gameObject);
     }
 
     private static void RefreshBurnOverlaySorting(SpriteRenderer parent, int y)
@@ -5156,7 +7790,7 @@ public partial class TetrisBoard : MonoBehaviour
             _fireAmbientSlotEndTimes = new float[n];
     }
 
-    private void TickBurnSimulation()
+    private void TickBurnSimulation(float dt)
     {
         if (!_initialized)
             return;
@@ -5165,7 +7799,7 @@ public partial class TetrisBoard : MonoBehaviour
         if (profile == null)
             return;
 
-        int burnedCount = TickBurnCountdowns(Time.deltaTime);
+        int burnedCount = TickBurnCountdowns(dt);
         if (burnedCount > 0)
             FinishBatchBoardEdit();
     }
@@ -5262,6 +7896,8 @@ public partial class TetrisBoard : MonoBehaviour
             {
                 if (!_animatedFill[x, y])
                     continue;
+                if (IsSulfurAlreadyDevouredCell(x, y))
+                    continue;
 
                 SpriteRenderer sr = _renderers[x, y];
                 if (sr == null)
@@ -5300,9 +7936,13 @@ public partial class TetrisBoard : MonoBehaviour
         if (_renderers[x, y] != null && _renderers[x, y] != sr)
             Destroy(_renderers[x, y].gameObject);
 
+        // 进入锁定/吞噬前立刻清掉蒙版动画子物体，避免延迟 Destroy 叠在新贴图上
+        MaskedSpriteCellVisual.RemoveImmediate(sr);
+
         sr.gameObject.name = $"Cell_{x}_{y}";
         sr.transform.SetParent(_lockedRoot, false);
         sr.sprite = sprite != null ? sprite : sr.sprite;
+        sr.color = Color.white;
         sr.sortingOrder = 64 - y;
         sr.enabled = true;
         sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
@@ -5396,7 +8036,14 @@ public partial class TetrisBoard : MonoBehaviour
             TopExposedSprite = _topExposedSprites != null ? _topExposedSprites[x, y] : null,
         };
 
+        // 脱离前熄灭燃烧贴图，避免下落物带着静止 BurnFire
+        if (IsBurning(x, y))
+            Extinguish(x, y);
+
         renderer = _renderers != null ? _renderers[x, y] : null;
+        if (renderer != null)
+            StripBurnOverlayFromRenderer(renderer);
+
         if (_renderers != null)
             _renderers[x, y] = null;
 
@@ -5404,7 +8051,9 @@ public partial class TetrisBoard : MonoBehaviour
         return true;
     }
 
-    /// <summary>灏嗚劚绂荤殑閿佸畾鏍煎啓鍥炵┖浣嶏紙涓?RaiseBoardChanged锛夈€傚彲瑕嗙洊鐏劙锛涘叾瀹冨崰鐢ㄥ垯澶辫触銆?/summary>
+    /// <summary>
+    /// 将脱离的锁定格写回（不 RaiseBoardChanged）。可覆盖火焰；可落入未吞噬硫格并进入被吞噬态；其它占用则失败。
+    /// </summary>
     public bool TryPlaceDetachedCell(
         int x,
         int y,
@@ -5413,6 +8062,9 @@ public partial class TetrisBoard : MonoBehaviour
     {
         if (!IsInside(x, y) || _kinds == null || data.Kind == BoardCellKind.Empty)
             return false;
+
+        if (IsDevourableSulfurLandingCell(x, y))
+            return TryPlaceDetachedCellOntoDevourableSulfur(x, y, in data, renderer);
 
         if (_kinds[x, y] != BoardCellKind.Empty && _kinds[x, y] != BoardCellKind.Fire)
             return false;
@@ -5423,6 +8075,18 @@ public partial class TetrisBoard : MonoBehaviour
 
         if (_kinds[x, y] == BoardCellKind.Fire)
             ClearCellContentSilent(x, y);
+
+        // 与方块锁定一致：固体占格前先挤开水/熔岩，避免沙子落入流体后液体仍困在格内
+        DisplaceAndClearLavaForSolidLock(x, y);
+
+        bool retainsCellLiquid = PieceShape.IsWaterCapableEffectTag(data.EffectId);
+        if (!retainsCellLiquid && GetFluidAmount(FluidKind.Water, x, y) > 0)
+        {
+            Color waterTint = default;
+            if (!TryReadLiquidCellTint(x, y, out waterTint))
+                waterTint = ResolveWaterUnderlayTint(x, y);
+            DisplaceLiquidUpward(x, y, waterTint);
+        }
 
         _kinds[x, y] = data.Kind;
         if (_solidEntity != null)
@@ -5466,6 +8130,7 @@ public partial class TetrisBoard : MonoBehaviour
 
         if (renderer != null)
         {
+            StripBurnOverlayFromRenderer(renderer);
             if (isPureWater && hasMaskedAnim)
                 AbsorbActiveCell(renderer, x, y, null);
             else
@@ -5491,6 +8156,177 @@ public partial class TetrisBoard : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 脱离格落入未吞噬硫格：与非硫块锁定覆盖硫格相同，进入被吞噬态（顶图吞噬贴图 + underlay 原方块）。
+    /// </summary>
+    private bool TryPlaceDetachedCellOntoDevourableSulfur(
+        int x,
+        int y,
+        in DetachedBoardCell data,
+        SpriteRenderer renderer)
+    {
+        if (!IsDevourableSulfurLandingCell(x, y))
+            return false;
+
+        if (!_initialized)
+            Initialize();
+        EnsureLockedRoot();
+        EnsureSulfurDevouredReleaseData();
+
+        Sprite underlaySprite = CaptureActiveCellDisplaySprite(renderer, data.BaseSprite);
+        if (underlaySprite == null)
+            underlaySprite = data.BaseSprite;
+        if (underlaySprite == null)
+            underlaySprite = CaptureDevouredCellDisplaySprite(x, y);
+
+        Sprite devourTop = ResolveConfiguredSulfurDevourSprite();
+        if (devourTop != null)
+            SpritePointFilter.Apply(devourTop);
+        if (underlaySprite != null)
+            SpritePointFilter.Apply(underlaySprite);
+
+        if (devourTop != null &&
+            underlaySprite != null &&
+            ReferenceEquals(underlaySprite, devourTop))
+            underlaySprite = data.BaseSprite;
+
+        CaptureSulfurDevouredReleaseFromDetachedCell(x, y, in data, underlaySprite);
+
+        if (_renderers != null &&
+            _renderers[x, y] != null &&
+            _renderers[x, y] != renderer)
+        {
+            Destroy(_renderers[x, y].gameObject);
+            _renderers[x, y] = null;
+        }
+
+        ClearSulfurDevouredUnderlay(x, y);
+        DisplaceAndClearLavaForSolidLock(x, y);
+
+        if (GetFluidAmount(FluidKind.Water, x, y) > 0)
+        {
+            Color waterTint = default;
+            if (!TryReadLiquidCellTint(x, y, out waterTint))
+                waterTint = ResolveWaterUnderlayTint(x, y);
+            DisplaceLiquidUpward(x, y, waterTint);
+        }
+
+        _kinds[x, y] = data.Kind;
+        if (_solidEntity != null)
+            _solidEntity[x, y] = data.SolidEntity;
+        if (_combustible != null)
+            _combustible[x, y] = false;
+        if (_containsWater != null)
+            _containsWater[x, y] = false;
+        if (_waterUnderlayTints != null)
+            _waterUnderlayTints[x, y] = default;
+        if (_obsidian != null)
+            _obsidian[x, y] = data.Obsidian;
+        if (_portalFill != null)
+            _portalFill[x, y] = false;
+        if (_animatedFill != null)
+            _animatedFill[x, y] = false;
+        if (_burning != null)
+            _burning[x, y] = false;
+        if (_burnRemain != null)
+            _burnRemain[x, y] = 0f;
+        if (_fireLifeRemain != null)
+            _fireLifeRemain[x, y] = 0f;
+        if (_effectIds != null)
+            _effectIds[x, y] = data.EffectId ?? string.Empty;
+        if (_sourceLibraryNames != null)
+            _sourceLibraryNames[x, y] = data.SourceLibraryName ?? string.Empty;
+        if (_sourceLibraryTags != null)
+            _sourceLibraryTags[x, y] = data.SourceLibraryTag ?? string.Empty;
+
+        Sprite topSprite = devourTop != null ? devourTop : (data.BaseSprite != null ? data.BaseSprite : GetFallbackSprite());
+        if (_baseSprites != null)
+            _baseSprites[x, y] = topSprite;
+        if (_topExposedSprites != null)
+            _topExposedSprites[x, y] = null;
+
+        if (renderer != null)
+        {
+            MaskedSpriteCellVisual.RemoveImmediate(renderer);
+            AbsorbActiveCell(renderer, x, y, topSprite);
+            if (devourTop != null)
+                ApplyDevourTopPixelPerfect(x, y);
+        }
+        else
+        {
+            SetLockedVisual(x, y, topSprite);
+            if (devourTop != null)
+                ApplyDevourTopPixelPerfect(x, y);
+        }
+
+        if (underlaySprite != null)
+            ApplySulfurDevouredUnderlay(x, y, underlaySprite);
+
+        ApplyDevouredStateGameplay(x, y);
+        return true;
+    }
+
+    private void CaptureSulfurDevouredReleaseFromDetachedCell(
+        int bx,
+        int by,
+        in DetachedBoardCell data,
+        Sprite capturedSprite)
+    {
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData == null || !IsInside(bx, by))
+            return;
+
+        if (capturedSprite != null)
+            SpritePointFilter.Apply(capturedSprite);
+
+        _sulfurDevouredReleaseData[bx, by] = new SulfurDevouredReleaseData
+        {
+            HasData = true,
+            BaseSprite = capturedSprite,
+            Kind = data.Kind,
+            SolidEntity = data.SolidEntity,
+            Combustible = data.Combustible,
+            Obsidian = data.Obsidian,
+            EffectId = SanitizeReleasedEffectId(data.EffectId ?? string.Empty),
+            SourceLibraryName = data.SourceLibraryName ?? string.Empty,
+            SourceLibraryTag = data.SourceLibraryTag ?? string.Empty,
+            TopExposedSprite = data.TopExposedSprite,
+        };
+    }
+
+    private Sprite ResolveConfiguredSulfurDevourSprite()
+    {
+        GameController game = Object.FindObjectOfType<GameController>();
+        SulfurMonsterSpecialEffect sulfur = game != null
+            ? game.ShapeLibrarySelector?.FindSulfurMonsterEffect()
+            : null;
+        if (sulfur == null)
+        {
+            PieceShapeLibrarySelector selector = Object.FindObjectOfType<PieceShapeLibrarySelector>();
+            sulfur = selector != null ? selector.FindSulfurMonsterEffect() : null;
+        }
+
+        Sprite sprite = sulfur != null ? sulfur.DevouredSprite : null;
+        if (sprite == null)
+            sprite = _devourDisplaySprite;
+        return sprite;
+    }
+
+    /// <summary>被吞噬态：暂存原方块贴图与属性。</summary>
+    private struct SulfurDevouredReleaseData
+    {
+        public bool HasData;
+        public BoardCellKind Kind;
+        public bool SolidEntity;
+        public bool Combustible;
+        public bool Obsidian;
+        public string EffectId;
+        public string SourceLibraryName;
+        public string SourceLibraryTag;
+        public Sprite BaseSprite;
+        public Sprite TopExposedSprite;
+    }
+
     /// <summary>閿佸畾鏍艰劚绂绘鐩樻椂鎼哄甫鐨勬暟鎹紙娌欏瓙涓嬭惤绛夛級銆?/summary>
     public struct DetachedBoardCell
     {
@@ -5513,10 +8349,467 @@ public partial class TetrisBoard : MonoBehaviour
         ClearCellContentSilent(x, y);
     }
 
-    public void FinishBatchBoardEdit()
+    /// <summary>碎玻璃专用：清空格内容但保留硫吞噬 release 缓存（供随后 Lock 写入硫格、消行还原）。</summary>
+    public void ClearCellSilentPreservingSulfurDevouredRelease(int x, int y)
     {
-        RefreshTopExposedVisuals();
-        RaiseBoardChanged();
+        EnsureSulfurDevouredReleaseData();
+        SulfurDevouredReleaseData preserved = _sulfurDevouredReleaseData != null && IsInside(x, y)
+            ? _sulfurDevouredReleaseData[x, y]
+            : default;
+
+        ClearCellContentSilentCore(x, y);
+
+        if (preserved.HasData &&
+            !IsFluidDevouredRelease(preserved) &&
+            _sulfurDevouredReleaseData != null &&
+            IsInside(x, y))
+        {
+            _sulfurDevouredReleaseData[x, y] = preserved;
+        }
+    }
+
+    /// <summary>开始批量静默清格：推迟沙子/脚手架扫描，并累积脏矩形。</summary>
+    public void BeginSilentClearBatch()
+    {
+        if (_silentClearBatchDepth == 0)
+            _batchDirtyBoundsValid = false;
+        _silentClearBatchDepth++;
+    }
+
+    /// <summary>结束批量静默清格（不自动 Finish；由调用方 FinishBatchBoardEdit）。</summary>
+    public void EndSilentClearBatch()
+    {
+        if (_silentClearBatchDepth <= 0)
+            return;
+        _silentClearBatchDepth--;
+    }
+
+    /// <summary>
+    /// 批量编辑收尾。TNT 等可传 skipIdleFluidFullVisualRefresh，避免爆炸帧整盘刷流体视觉。
+    /// </summary>
+    public void FinishBatchBoardEdit(bool skipIdleFluidFullVisualRefresh = false)
+    {
+        if (_batchDirtyBoundsValid)
+        {
+            // 清格后：正下方格顶面露出可能变化；正上方格也可能变（maxY+1）
+            RefreshTopExposedVisualsInBounds(
+                _batchDirtyMinX,
+                _batchDirtyMaxX,
+                _batchDirtyMinY - 1,
+                _batchDirtyMaxY + 1);
+            _batchDirtyBoundsValid = false;
+        }
+        else
+        {
+            RefreshTopExposedVisuals();
+        }
+
+        bool prevSkip = _skipIdleFluidFullVisualRefresh;
+        _skipIdleFluidFullVisualRefresh = skipIdleFluidFullVisualRefresh;
+        try
+        {
+            RaiseBoardChanged();
+        }
+        finally
+        {
+            _skipIdleFluidFullVisualRefresh = prevSkip;
+        }
+    }
+
+    private void MarkSilentClearDirtyCell(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return;
+
+        if (!_batchDirtyBoundsValid)
+        {
+            _batchDirtyMinX = x;
+            _batchDirtyMaxX = x;
+            _batchDirtyMinY = y;
+            _batchDirtyMaxY = y;
+            _batchDirtyBoundsValid = true;
+            return;
+        }
+
+        if (x < _batchDirtyMinX) _batchDirtyMinX = x;
+        if (x > _batchDirtyMaxX) _batchDirtyMaxX = x;
+        if (y < _batchDirtyMinY) _batchDirtyMinY = y;
+        if (y > _batchDirtyMaxY) _batchDirtyMaxY = y;
+    }
+
+    private static void DestroyCellVisualImmediate(GameObject go)
+    {
+        if (go == null)
+            return;
+
+        // 先禁用，减轻同帧大量销毁时的渲染/更新开销
+        go.SetActive(false);
+        Object.Destroy(go);
+    }
+
+    private static Sprite CaptureActiveCellDisplaySprite(SpriteRenderer activeSr, Sprite fallbackSprite)
+    {
+        if (activeSr != null &&
+            MaskedSpriteCellVisual.TryGetDisplaySprite(activeSr, out Sprite visibleSprite) &&
+            visibleSprite != null)
+            return visibleSprite;
+
+        return fallbackSprite;
+    }
+
+    private Sprite CaptureDevouredCellDisplaySprite(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return null;
+
+        // 优先取当前屏幕显示（红石灯亮灭、积雪覆盖、填充动画等只改 sr.sprite 的块）
+        if (_renderers != null && _renderers[x, y] != null &&
+            MaskedSpriteCellVisual.TryGetDisplaySprite(_renderers[x, y], out Sprite visibleSprite) &&
+            visibleSprite != null &&
+            !IsSulfurDevourDisplaySprite(visibleSprite))
+            return visibleSprite;
+
+        // 与 RefreshTopExposedVisuals 一致：有顶面贴图时按上方是否实体选用顶面/底面
+        Sprite baseSprite = _baseSprites != null ? _baseSprites[x, y] : null;
+        Sprite topSprite = _topExposedSprites != null ? _topExposedSprites[x, y] : null;
+        if (topSprite != null || baseSprite != null)
+        {
+            Sprite stored = null;
+            if (topSprite != null)
+            {
+                bool solidAbove = IsSolidEntity(x, y + 1);
+                stored = solidAbove ? baseSprite : topSprite;
+                if (stored == null)
+                    stored = baseSprite != null ? baseSprite : topSprite;
+            }
+            else
+                stored = baseSprite;
+
+            if (stored != null && !IsSulfurDevourDisplaySprite(stored))
+                return stored;
+        }
+
+        if (baseSprite != null && !IsSulfurDevourDisplaySprite(baseSprite))
+            return baseSprite;
+
+        if (topSprite != null && !IsSulfurDevourDisplaySprite(topSprite))
+            return topSprite;
+
+        return null;
+    }
+
+    private bool IsSulfurDevourDisplaySprite(Sprite sprite)
+    {
+        return sprite != null &&
+               _devourDisplaySprite != null &&
+               ReferenceEquals(sprite, _devourDisplaySprite);
+    }
+
+    /// <summary>进入被吞噬态：不可燃、非含水、取消玻璃易碎；格内水向上挤出。</summary>
+    private void ApplyDevouredStateGameplay(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return;
+
+        if (_combustible != null)
+            _combustible[x, y] = false;
+        if (_containsWater != null)
+            _containsWater[x, y] = false;
+
+        // retain 身份时不会走普通锁定清标志；须停掉传送门填充动画，避免盖吞噬顶图
+        if (_portalFill != null)
+            _portalFill[x, y] = false;
+        if (_animatedFill != null)
+            _animatedFill[x, y] = false;
+
+        if (IsBurning(x, y))
+            Extinguish(x, y);
+
+        if (GetFluidAmount(FluidKind.Water, x, y) > 0)
+        {
+            // 含水方块（树叶/脚手架等）被吞时，格内水挤出而非消失。
+            Color waterTint = default;
+            if (!TryReadLiquidCellTint(x, y, out waterTint))
+                waterTint = ResolveWaterUnderlayTint(x, y);
+            DisplaceLiquidUpward(x, y, waterTint);
+        }
+
+        if (GetFluidAmount(FluidKind.Lava, x, y) > 0)
+            ClearFluidSilent(FluidKind.Lava, x, y);
+
+        CancelDevouredGlassSpecialEffectAt(x, y);
+    }
+
+    /// <summary>被吞噬态：取消玻璃易碎（Kind/标签）。</summary>
+    private void CancelDevouredGlassSpecialEffectAt(int x, int y)
+    {
+        if (!IsInside(x, y))
+            return;
+
+        bool isGlass = _kinds != null && _kinds[x, y] == BoardCellKind.Glass;
+        bool hasGlassEffect = _effectIds != null &&
+                              PieceShape.IsGlassEffect(_effectIds[x, y] ?? string.Empty);
+        if (!isGlass && !hasGlassEffect)
+            return;
+
+        if (_kinds != null && isGlass)
+            _kinds[x, y] = BoardCellKind.Solid;
+        if (_effectIds != null && hasGlassEffect)
+            _effectIds[x, y] = string.Empty;
+    }
+
+    /// <summary>方块进入被吞噬态：缓存原方块贴图与属性。</summary>
+    private void CaptureSulfurDevouredReleaseData(
+        int storeX,
+        int storeY,
+        int sourceX,
+        int sourceY,
+        Sprite underlaySprite,
+        bool allowWithoutSprite = false)
+    {
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData == null || !IsInside(storeX, storeY))
+            return;
+        if (underlaySprite == null && !allowWithoutSprite)
+            return;
+
+        Sprite capturedSprite = underlaySprite;
+        if (capturedSprite == null && IsInside(sourceX, sourceY))
+            capturedSprite = CaptureDevouredCellDisplaySprite(sourceX, sourceY);
+
+        var data = new SulfurDevouredReleaseData
+        {
+            HasData = true,
+            BaseSprite = capturedSprite,
+            Kind = BoardCellKind.Solid,
+        };
+
+        if (_kinds != null &&
+            IsInside(sourceX, sourceY) &&
+            _kinds[sourceX, sourceY] != BoardCellKind.Empty &&
+            _kinds[sourceX, sourceY] != BoardCellKind.Fire &&
+            !IsSulfurMonsterCell(sourceX, sourceY))
+        {
+            data.Kind = _kinds[sourceX, sourceY];
+            data.SolidEntity = _solidEntity != null && _solidEntity[sourceX, sourceY];
+            data.Combustible = _combustible != null && _combustible[sourceX, sourceY];
+            data.Obsidian = _obsidian != null && _obsidian[sourceX, sourceY];
+            data.EffectId = SanitizeReleasedEffectId(
+                _effectIds != null ? (_effectIds[sourceX, sourceY] ?? string.Empty) : string.Empty);
+            data.SourceLibraryName = _sourceLibraryNames != null
+                ? (_sourceLibraryNames[sourceX, sourceY] ?? string.Empty)
+                : string.Empty;
+            data.SourceLibraryTag = _sourceLibraryTags != null
+                ? (_sourceLibraryTags[sourceX, sourceY] ?? string.Empty)
+                : string.Empty;
+            data.TopExposedSprite = _topExposedSprites != null ? _topExposedSprites[sourceX, sourceY] : null;
+        }
+
+        _sulfurDevouredReleaseData[storeX, storeY] = data;
+    }
+
+    private void EnsureSulfurDevouredReleaseData()
+    {
+        if (!_initialized || boardBorder == null)
+            return;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        if (_sulfurDevouredReleaseData != null &&
+            _sulfurDevouredReleaseData.GetLength(0) == w &&
+            _sulfurDevouredReleaseData.GetLength(1) == h)
+        {
+            return;
+        }
+
+        _sulfurDevouredReleaseData = new SulfurDevouredReleaseData[w, h];
+    }
+
+    private void ClearSulfurDevouredReleaseData(int x, int y)
+    {
+        if (_sulfurDevouredReleaseData != null && IsInside(x, y))
+            _sulfurDevouredReleaseData[x, y] = default;
+    }
+
+    private bool ShouldCaptureSulfurDevouredReleaseAt(int x, int sourceY)
+    {
+        if (!IsInside(x, sourceY) || IsSulfurMonsterCell(x, sourceY))
+            return false;
+
+        if (IsFluidDevourSourceCell(x, sourceY))
+            return false;
+
+        if (_kinds == null)
+            return false;
+
+        if (_kinds[x, sourceY] == BoardCellKind.Empty || _kinds[x, sourceY] == BoardCellKind.Fire)
+            return false;
+
+        return CanSulfurDevourTargetCell(x, sourceY);
+    }
+
+    /// <summary>非硫块以吞噬贴图锁在未吞噬硫格上：写入锁定方块的 release（统一为硫吞噬）。</summary>
+    private bool ShouldCaptureSulfurDevouredReleaseFromLockingOntoSulfur(
+        PieceShape shape,
+        int originX,
+        int originY,
+        int lx,
+        int ly,
+        int bx,
+        int by,
+        bool useDevourTopSprite)
+    {
+        if (shape == null || !useDevourTopSprite)
+            return false;
+
+        if (PieceShape.IsSulfurMonsterEffect(shape.effectId))
+            return false;
+
+        if (CommandBlockSpecialEffect.IsCommandBlockShape(shape))
+            return false;
+
+        if (PieceShape.TryGetFluidPieceKind(shape, out _))
+            return false;
+
+        if (!IsInside(bx, by) || !IsSulfurMonsterCell(bx, by))
+            return false;
+
+        if (IsFluidDevourSourceCell(bx, by))
+            return false;
+
+        return true;
+    }
+
+    /// <summary>非硫块锁在硫格上进入被吞噬态：缓存该方块本体数据。</summary>
+    private void CaptureSulfurDevouredReleaseFromLockingPiece(
+        int bx,
+        int by,
+        PieceShape shape,
+        SpriteRenderer sr,
+        Sprite defaultLockSprite)
+    {
+        EnsureSulfurDevouredReleaseData();
+        if (_sulfurDevouredReleaseData == null || !IsInside(bx, by) || shape == null)
+            return;
+
+        Sprite capturedSprite = CaptureActiveCellDisplaySprite(sr, defaultLockSprite);
+        if (capturedSprite != null &&
+            _devourDisplaySprite != null &&
+            ReferenceEquals(capturedSprite, _devourDisplaySprite) &&
+            defaultLockSprite != null)
+        {
+            capturedSprite = defaultLockSprite;
+        }
+        if (capturedSprite != null)
+            SpritePointFilter.Apply(capturedSprite);
+
+        var data = new SulfurDevouredReleaseData
+        {
+            HasData = true,
+            BaseSprite = capturedSprite,
+            Kind = shape.IsGlass ? BoardCellKind.Glass : BoardCellKind.Solid,
+            SolidEntity = shape.isSolidEntity,
+            Combustible = shape.isCombustible,
+            Obsidian = shape.IsObsidianCell,
+            EffectId = SanitizeReleasedEffectId(shape.effectId ?? string.Empty),
+            SourceLibraryName = shape.sourceLibrary != null
+                ? (shape.sourceLibrary.LibraryName ?? string.Empty)
+                : string.Empty,
+            SourceLibraryTag = shape.sourceLibrary != null
+                ? (shape.sourceLibrary.LibraryTag ?? string.Empty)
+                : string.Empty,
+            TopExposedSprite = shape.topExposedSprite,
+        };
+
+        _sulfurDevouredReleaseData[bx, by] = data;
+    }
+
+    private bool IsFluidDevourSourceCell(int x, int y)
+    {
+        // 树叶/脚手架等含水固体可被硫吞噬（格内水另挤出），不算「流体源格」。
+        if (IsWaterCapableOccupiedCell(x, y))
+            return false;
+
+        if (GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount ||
+            GetFluidAmount(FluidKind.Lava, x, y) >= FluidConstants.MinAmount)
+        {
+            return true;
+        }
+
+        string effectId = GetEffectId(x, y);
+        if (string.IsNullOrEmpty(effectId))
+            return false;
+
+        return string.Equals(effectId, PieceShape.EffectWater, System.StringComparison.Ordinal) ||
+               string.Equals(effectId, PieceShape.EffectLava, System.StringComparison.Ordinal);
+    }
+
+    private static bool IsFluidDevouredRelease(SulfurDevouredReleaseData release)
+    {
+        if (!release.HasData)
+            return false;
+
+        string effectId = release.EffectId ?? string.Empty;
+        return string.Equals(effectId, PieceShape.EffectWater, System.StringComparison.Ordinal) ||
+               string.Equals(effectId, PieceShape.EffectLava, System.StringComparison.Ordinal);
+    }
+
+    private void ApplySulfurDevouredUnderlay(int x, int y, Sprite devouredSprite)
+    {
+        if (!_initialized || boardBorder == null || devouredSprite == null)
+        {
+            ClearSulfurDevouredUnderlay(x, y);
+            return;
+        }
+
+        EnsureLockedRoot();
+        SpriteRenderer hostRenderer = _renderers != null ? _renderers[x, y] : null;
+        int fallbackOrder = 64 - y;
+        SpriteRenderer existing = _sulfurDevouredUnderlayRenderers != null
+            ? _sulfurDevouredUnderlayRenderers[x, y]
+            : null;
+        if (_sulfurDevouredUnderlayRenderers == null)
+            return;
+
+        _sulfurDevouredUnderlayRenderers[x, y] = SulfurDevouredUnderlayVisual.ApplyUnderlay(
+            _lockedRoot,
+            boardBorder.CellToLocal(x, y),
+            hostRenderer,
+            fallbackOrder,
+            devouredSprite,
+            boardBorder,
+            x,
+            y,
+            boardBorder.CellSize,
+            existing);
+    }
+
+    private void ApplyDevourTopPixelPerfect(int x, int y)
+    {
+        if (boardBorder == null || _renderers == null)
+            return;
+
+        SpriteRenderer sr = _renderers[x, y];
+        if (sr == null || sr.sprite == null)
+            return;
+
+        SpritePointFilter.FitToCellCenteredPixelPerfect(
+            sr,
+            boardBorder.CellSize,
+            boardBorder.CellToLocal(x, y));
+    }
+
+    private void ClearSulfurDevouredUnderlay(int x, int y)
+    {
+        if (_sulfurDevouredUnderlayRenderers == null || !IsInside(x, y))
+            return;
+
+        SpriteRenderer underlaySr = _sulfurDevouredUnderlayRenderers[x, y];
+        if (underlaySr == null)
+            return;
+
+        SulfurDevouredUnderlayVisual.DestroyUnderlay(ref underlaySr);
+        _sulfurDevouredUnderlayRenderers[x, y] = null;
     }
 
     private void SetLockedVisual(int x, int y, Sprite sprite)
@@ -5530,6 +8823,33 @@ public partial class TetrisBoard : MonoBehaviour
             _renderers[x, y] = sr;
         }
 
+        sr.sprite = sprite;
+        sr.enabled = true;
+        sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+        sr.sortingOrder = 64 - y;
+        FitToCellCenteredAt(sr, boardBorder.CellSize, boardBorder.CellToLocal(x, y));
+    }
+
+    /// <summary>更新命令方块格子贴图（底图 + 显示），不改效果标签。</summary>
+    public void SetCommandBlockCellSprite(int x, int y, Sprite sprite)
+    {
+        if (!IsInside(x, y) || sprite == null || _kinds == null || boardBorder == null)
+            return;
+        if (_kinds[x, y] == BoardCellKind.Empty)
+            return;
+
+        if (_baseSprites != null)
+            _baseSprites[x, y] = sprite;
+
+        if (_renderers == null || _renderers[x, y] == null)
+        {
+            EnsureLockedRoot();
+            SetLockedVisual(x, y, sprite);
+            return;
+        }
+
+        SpriteRenderer sr = _renderers[x, y];
+        MaskedSpriteCellVisual.RemoveImmediate(sr);
         sr.sprite = sprite;
         sr.enabled = true;
         sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;

@@ -391,34 +391,103 @@ public static class MaskedSpriteCellVisual
 
     public static void Remove(SpriteRenderer root)
     {
+        RemoveInternal(root, immediate: false);
+    }
+
+    /// <summary>立即拆除蒙版子物体（锁定转吞噬时用，避免延迟 Destroy 叠错贴图）。</summary>
+    public static void RemoveImmediate(SpriteRenderer root)
+    {
+        RemoveInternal(root, immediate: true);
+    }
+
+    private static void RemoveInternal(SpriteRenderer root, bool immediate)
+    {
         if (root == null)
             return;
 
-        Transform content = root.transform.Find(ContentChildName);
-        if (content != null)
-            Object.Destroy(content.gameObject);
-
-        Transform mask = root.transform.Find(MaskChildName);
-        if (mask != null)
-            Object.Destroy(mask.gameObject);
-
-        Transform border = root.transform.Find(BorderFrameChildName);
-        if (border != null)
-            Object.Destroy(border.gameObject);
+        DestroyChild(root.transform, ContentChildName, immediate);
+        DestroyChild(root.transform, MaskChildName, immediate);
+        DestroyChild(root.transform, BorderFrameChildName, immediate);
 
         GifSpriteAnimator rootAnimator = root.GetComponent<GifSpriteAnimator>();
         if (rootAnimator != null)
-            Object.Destroy(rootAnimator);
+            DestroyComponent(rootAnimator, immediate);
 
         MaskedCellPlayfieldClip clip = root.GetComponent<MaskedCellPlayfieldClip>();
         if (clip != null)
-            Object.Destroy(clip);
+            DestroyComponent(clip, immediate);
 
         SpriteMask rootMask = root.GetComponent<SpriteMask>();
         if (rootMask != null)
-            Object.Destroy(rootMask);
+            DestroyComponent(rootMask, immediate);
 
         root.transform.localScale = Vector3.one;
+        root.color = Color.white;
+    }
+
+    private static void DestroyChild(Transform root, string childName, bool immediate)
+    {
+        Transform child = root.Find(childName);
+        if (child == null)
+            return;
+
+        if (immediate && Application.isPlaying)
+            Object.DestroyImmediate(child.gameObject);
+        else
+            Object.Destroy(child.gameObject);
+    }
+
+    private static void DestroyComponent(Object component, bool immediate)
+    {
+        if (component == null)
+            return;
+
+        if (immediate && Application.isPlaying)
+            Object.DestroyImmediate(component);
+        else
+            Object.Destroy(component);
+    }
+
+    /// <summary>根节点下是否有序列帧蒙版内容（海晶灯/水等）。</summary>
+    public static bool HasMaskedAnimation(SpriteRenderer root) =>
+        root != null && root.transform.Find(ContentChildName) != null;
+
+    /// <summary>读取锁定格当前显示的贴图（蒙版内容优先，其次根 sprite）。</summary>
+    public static bool TryGetDisplaySprite(SpriteRenderer root, out Sprite sprite)
+    {
+        sprite = null;
+        if (root == null)
+            return false;
+
+        Transform content = root.transform.Find(ContentChildName);
+        if (content != null)
+        {
+            SpriteRenderer contentSr = content.GetComponent<SpriteRenderer>();
+            if (contentSr != null && contentSr.sprite != null)
+            {
+                sprite = contentSr.sprite;
+                return true;
+            }
+        }
+
+        if (root.sprite != null)
+        {
+            sprite = root.sprite;
+            return true;
+        }
+
+        Transform border = root.transform.Find(BorderFrameChildName);
+        if (border != null)
+        {
+            SpriteRenderer borderSr = border.GetComponent<SpriteRenderer>();
+            if (borderSr != null && borderSr.sprite != null)
+            {
+                sprite = borderSr.sprite;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>蒙版格本地视觉尺寸（优先边框帧，其次动画内容/蒙版，最后 cellSize）。</summary>

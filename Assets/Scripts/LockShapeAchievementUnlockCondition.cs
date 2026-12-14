@@ -2,6 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 将指定材质形状库中的形状锁定到棋盘时解锁（按运行时 sourceLibrary 匹配）。
+/// 若填写目标形状名，则只匹配该形状（name 或来源 JSON 名）。
 /// </summary>
 [CreateAssetMenu(
     fileName = "LockShapeAchievementUnlockCondition",
@@ -12,12 +13,18 @@ public class LockShapeAchievementUnlockCondition : AchievementUnlockCondition
     [ChineseLabel("目标形状库")]
     [SerializeField] private PieceShapeLibrary targetShapeLibrary;
 
+    [ChineseLabel("目标形状名")]
+    [SerializeField] private string targetShapeName;
+
     public PieceShapeLibrary TargetShapeLibrary => targetShapeLibrary;
 
     public override string GetSummary()
     {
         if (targetShapeLibrary == null)
             return "锁定指定形状（未指定形状库）";
+
+        if (!string.IsNullOrWhiteSpace(targetShapeName))
+            return $"锁定形状：{targetShapeName.Trim()}";
 
         return $"锁定形状库：{targetShapeLibrary.LibraryName}";
     }
@@ -39,14 +46,29 @@ public class LockShapeAchievementUnlockCondition : AchievementUnlockCondition
         if (lockedShape == null || targetShapeLibrary == null)
             return false;
 
-        if (lockedShape.sourceLibrary == targetShapeLibrary)
+        bool libraryMatched = lockedShape.sourceLibrary == targetShapeLibrary;
+        if (!libraryMatched)
+        {
+            string libraryName = targetShapeLibrary.LibraryName;
+            PieceShapeLibrary source = lockedShape.sourceLibrary;
+            libraryMatched = !string.IsNullOrEmpty(libraryName)
+                             && source != null
+                             && string.Equals(source.LibraryName, libraryName, System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        return libraryMatched && MatchesShapeName(lockedShape);
+    }
+
+    private bool MatchesShapeName(PieceShape lockedShape)
+    {
+        if (string.IsNullOrWhiteSpace(targetShapeName))
             return true;
 
-        string targetName = targetShapeLibrary.LibraryName;
-        PieceShapeLibrary source = lockedShape.sourceLibrary;
-        return !string.IsNullOrEmpty(targetName)
-               && source != null
-               && string.Equals(source.LibraryName, targetName, System.StringComparison.OrdinalIgnoreCase);
+        string target = targetShapeName.Trim();
+        if (string.Equals(lockedShape.name, target, System.StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return string.Equals(lockedShape.sourceJsonAssetName, target, System.StringComparison.OrdinalIgnoreCase);
     }
 
 #if UNITY_EDITOR

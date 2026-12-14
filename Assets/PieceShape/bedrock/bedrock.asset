@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: bedrock
   m_EditorClassIdentifier: 
   libraryName: bedrock
+  chineseDisplayName: 基岩
   libraryWeight: 0.28
   isSolidEntity: 1
   isCombustible: 0

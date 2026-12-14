@@ -85,7 +85,63 @@ public class AchievementWallItem : MonoBehaviour
         ResolveTargetIconSize();
     }
 
+    private void OnEnable()
+    {
+        Font.textureRebuilt += OnFontTextureRebuilt;
+
+        if (!Application.isPlaying || _definition == null)
+            return;
+
+        ApplyIcon(_definition);
+        ApplyUnlockedVisual(_lastUnlocked);
+    }
+
+    private void OnDisable()
+    {
+        Font.textureRebuilt -= OnFontTextureRebuilt;
+    }
+
+    private void OnFontTextureRebuilt(Font font)
+    {
+        if (font == null)
+            return;
+
+        // 图集重建后强制重写 text，刷新 UV；否则手机端易残留错字。
+        RefreshTextMeshIfFont(titleText, font);
+        RefreshTextMeshIfFont(descriptionText, font);
+        RefreshTextMeshIfFont(dateText, font);
+    }
+
+    private static void RefreshTextMeshIfFont(TextMesh textMesh, Font font)
+    {
+        if (textMesh == null || textMesh.font != font)
+            return;
+
+        string text = textMesh.text;
+        textMesh.text = string.Empty;
+        textMesh.text = text ?? string.Empty;
+        TextMeshPointFilter.Apply(textMesh);
+    }
+
+    /// <summary>写入 TextMesh，并预请求字形进动态字体图集（手机端改描述后尤其需要）。</summary>
+    private static void ApplyTextMeshContent(TextMesh textMesh, string content)
+    {
+        if (textMesh == null)
+            return;
+
+        string text = content ?? string.Empty;
+        if (textMesh.font != null && !string.IsNullOrEmpty(text))
+            textMesh.font.RequestCharactersInTexture(text, textMesh.fontSize, textMesh.fontStyle);
+
+        textMesh.text = text;
+        TextMeshPointFilter.Apply(textMesh);
+    }
+
     public bool HasDefinition => _definition != null;
+
+    public string BoundDefinitionId => _definition != null ? _definition.Id : null;
+
+    public AchievementDefinition BoundDefinition => _definition;
 
     public void ApplyLockedStyle(float alpha, bool hideDescription)
     {
@@ -98,15 +154,6 @@ public class AchievementWallItem : MonoBehaviour
     private void Start()
     {
         if (_definition == null)
-            return;
-
-        ApplyIcon(_definition);
-        ApplyUnlockedVisual(_lastUnlocked);
-    }
-
-    private void OnEnable()
-    {
-        if (!Application.isPlaying || _definition == null)
             return;
 
         ApplyIcon(_definition);
@@ -132,8 +179,7 @@ public class AchievementWallItem : MonoBehaviour
 
         if (titleText != null)
         {
-            titleText.text = definition.Title;
-            TextMeshPointFilter.Apply(titleText);
+            ApplyTextMeshContent(titleText, definition.Title);
         }
 
         if (descriptionText != null)
@@ -142,8 +188,7 @@ public class AchievementWallItem : MonoBehaviour
             string description = showDescription
                 ? (system != null ? system.GetDisplayDescription(definition) : definition.Description)
                 : string.Empty;
-            descriptionText.text = description ?? string.Empty;
-            TextMeshPointFilter.Apply(descriptionText);
+            ApplyTextMeshContent(descriptionText, description);
         }
 
         ApplyDateText(definition, unlocked);
@@ -245,12 +290,12 @@ public class AchievementWallItem : MonoBehaviour
 
         if (unlocked)
         {
-            dateText.text = AchievementStore.GetUnlockDateText(definition.Id);
+            ApplyTextMeshContent(dateText, AchievementStore.GetUnlockDateText(definition.Id));
             dateText.gameObject.SetActive(!string.IsNullOrEmpty(dateText.text));
         }
         else
         {
-            dateText.text = string.Empty;
+            ApplyTextMeshContent(dateText, string.Empty);
             dateText.gameObject.SetActive(false);
         }
 

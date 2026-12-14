@@ -49,9 +49,12 @@ public static class TextMeshRectClip
         {
             mat.CopyPropertiesFromMaterial(fontMat);
             mat.shader = shader;
-            if (fontMat.mainTexture != null)
-                mat.mainTexture = fontMat.mainTexture;
         }
+
+        // 动态字体会重建图集；裁切材质是实例，必须每帧跟上 font.material.mainTexture，
+        // 否则手机上改成就描述后仍显示旧字形/错字（PC 编辑器常因回退字库不易察觉）。
+        if (fontMat.mainTexture != null)
+            mat.mainTexture = fontMat.mainTexture;
 
         renderer.SetPropertyBlock(null);
         mat.SetVector(ClipMinId, new Vector4(

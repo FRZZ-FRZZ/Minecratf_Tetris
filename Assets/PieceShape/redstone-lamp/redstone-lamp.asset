@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: redstone-lamp
   m_EditorClassIdentifier: 
   libraryName: redstone-lamp
+  chineseDisplayName: 红石灯
   libraryWeight: 1
   isSolidEntity: 1
   isCombustible: 0

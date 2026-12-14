@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: BurnBurstAchievementUnlockCondition
   m_EditorClassIdentifier: 
   achievement: {fileID: 11400000, guid: c6d7e8f9a0b148890123456789abcdef, type: 2}
-  windowSeconds: 10
-  requiredIgnitionCount: 9
+  windowSeconds: 20
+  requiredIgnitionCount: 7

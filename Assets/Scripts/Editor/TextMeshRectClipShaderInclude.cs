@@ -12,6 +12,7 @@ public static class TextMeshRectClipShaderInclude
     private static readonly string[] AlwaysIncludedShaderPaths =
     {
         "Assets/Scripts/Shaders/TextMeshRectClip.shader",
+        "Assets/Scripts/Shaders/TextMeshToastExcludeClip.shader",
         "Assets/Scripts/Shaders/GrayscaleTintSprite.shader",
     };
 

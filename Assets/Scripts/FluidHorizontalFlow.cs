@@ -19,9 +19,6 @@ internal sealed class FluidHorizontalFlow
         TetrisBoard board = _host.Board;
         FluidKind kind = _host.Kind;
 
-        if (HasPathfindDropColumn(x, y, out _))
-            return false;
-
         int bottomY = _columns.FindBottomFluidY(x);
         bool bottomPrioritySpread =
             _columns.IsBottomHorizontalPriority(x) &&

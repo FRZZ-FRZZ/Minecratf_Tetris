@@ -31,9 +31,24 @@ public class TetrisBoardBorder : MonoBehaviour
     [ChineseLabel("网格颜色")]
     [SerializeField] private Color gridColor = new Color(1f, 1f, 1f, 0.35f);
 
+    [Header("天气范围")]
+    [ChineseLabel("启用天气碰撞箱")]
+    [Tooltip("开启后雨/雪/雷只在「TetrisBoardBorder」物体上配置的碰撞箱内生成")]
+    [SerializeField] private bool enableWeatherBoundsCollider = true;
+
+    [ChineseLabel("天气碰撞箱2D")]
+    [Tooltip("拖入场景中 TetrisBoardBorder 物体上的 BoxCollider2D。不会在 BoardBorder 上创建。")]
+    [SerializeField] private BoxCollider2D weatherBoundsCollider;
+
+    [ChineseLabel("天气碰撞箱3D")]
+    [Tooltip("若 TetrisBoardBorder 上用的是 BoxCollider，拖到这里。")]
+    [SerializeField] private BoxCollider weatherBoundsBoxCollider;
+
     public int Width => width;
     public int Height => height;
     public float CellSize => cellSize;
+    public BoxCollider2D WeatherBoundsCollider => weatherBoundsCollider;
+    public bool WeatherBoundsColliderEnabled => enableWeatherBoundsCollider;
 
     /// <summary>格子中心的本地坐标。格子 (0,0) 为游戏区左下角。</summary>
     public Vector3 CellToLocal(int cellX, int cellY) =>
@@ -71,13 +86,21 @@ public class TetrisBoardBorder : MonoBehaviour
 
     private void OnEnable()
     {
+        MoreSettingsStore.Changed += OnMoreSettingsChanged;
         EnsureRenderers();
         Rebuild();
     }
 
     private void OnDisable()
     {
+        MoreSettingsStore.Changed -= OnMoreSettingsChanged;
         _rebuildQueued = false;
+    }
+
+    private void OnMoreSettingsChanged()
+    {
+        if (Application.isPlaying)
+            Rebuild();
     }
 
     private void OnValidate()
@@ -129,6 +152,174 @@ public class TetrisBoardBorder : MonoBehaviour
         RebuildBorder(halfW + borderOutset, halfH + borderOutset);
         RebuildGrid(halfW, halfH);
         RebuildPlayfieldMask(worldWidth, worldHeight);
+    }
+
+    /// <summary>
+    /// 天气生成范围：只引用场景里 TetrisBoardBorder 上的碰撞箱，绝不在 BoardBorder 上创建/改写。
+    /// </summary>
+    public bool TryGetWeatherSpawnBoundsLocal(
+        Transform space,
+        out float minX,
+        out float maxX,
+        out float minY,
+        out float maxY)
+    {
+        minX = maxX = minY = maxY = 0f;
+        if (space == null)
+            space = transform;
+
+        if (enableWeatherBoundsCollider && TryResolveWeatherWorldBounds(out Bounds wb))
+        {
+            float z = space.position.z;
+            Vector3 bl = space.InverseTransformPoint(new Vector3(wb.min.x, wb.min.y, z));
+            Vector3 tr = space.InverseTransformPoint(new Vector3(wb.max.x, wb.max.y, z));
+            minX = Mathf.Min(bl.x, tr.x);
+            maxX = Mathf.Max(bl.x, tr.x);
+            minY = Mathf.Min(bl.y, tr.y);
+            maxY = Mathf.Max(bl.y, tr.y);
+            return maxX > minX && maxY > minY;
+        }
+
+        float halfW = width * cellSize * 0.5f;
+        float halfH = height * cellSize * 0.5f;
+        float pad = cellSize * 2f;
+        Vector3 localBl = new Vector3(-halfW - pad, -halfH - pad, 0f);
+        Vector3 localTr = new Vector3(halfW + pad, halfH + pad, 0f);
+        if (space != transform)
+        {
+            localBl = space.InverseTransformPoint(transform.TransformPoint(localBl));
+            localTr = space.InverseTransformPoint(transform.TransformPoint(localTr));
+        }
+
+        minX = Mathf.Min(localBl.x, localTr.x);
+        maxX = Mathf.Max(localBl.x, localTr.x);
+        minY = Mathf.Min(localBl.y, localTr.y);
+        maxY = Mathf.Max(localBl.y, localTr.y);
+        return maxX > minX && maxY > minY;
+    }
+
+    private bool TryResolveWeatherWorldBounds(out Bounds worldBounds)
+    {
+        worldBounds = default;
+        ResolveWeatherBoundsColliderRefs();
+
+        bool has = false;
+        if (weatherBoundsCollider != null && weatherBoundsCollider.enabled)
+        {
+            worldBounds = weatherBoundsCollider.bounds;
+            has = true;
+        }
+
+        if (weatherBoundsBoxCollider != null && weatherBoundsBoxCollider.enabled)
+        {
+            Bounds b3 = weatherBoundsBoxCollider.bounds;
+            if (!has || BoundsXyArea(b3) > BoundsXyArea(worldBounds))
+            {
+                worldBounds = b3;
+                has = true;
+            }
+        }
+
+        return has && worldBounds.size.x > 1e-4f && worldBounds.size.y > 1e-4f;
+    }
+
+    /// <summary>只从 TetrisBoardBorder / WeatherRuntime 解析碰撞箱引用，不碰 BoardBorder 自身。</summary>
+    private void ResolveWeatherBoundsColliderRefs()
+    {
+        // 若误指到 BoardBorder 上的碰撞箱，清掉（不使用、不创建）
+        if (IsUnderThisBoardBorder(weatherBoundsCollider))
+            weatherBoundsCollider = null;
+        if (IsUnderThisBoardBorder(weatherBoundsBoxCollider))
+            weatherBoundsBoxCollider = null;
+
+        Transform host = ResolveTetrisBoardBorderHost();
+        if (host == null)
+            return;
+
+        if (weatherBoundsCollider == null)
+            weatherBoundsCollider = FindLargestBoxCollider2D(host);
+        if (weatherBoundsBoxCollider == null)
+            weatherBoundsBoxCollider = FindLargestBoxCollider(host);
+    }
+
+    private Transform ResolveTetrisBoardBorderHost()
+    {
+        GameObject named = GameObject.Find("TetrisBoardBorder");
+        if (named != null)
+            return named.transform;
+
+        WeatherRuntime weather = Object.FindObjectOfType<WeatherRuntime>();
+        return weather != null ? weather.transform : null;
+    }
+
+    private bool IsUnderThisBoardBorder(Component c)
+    {
+        if (c == null)
+            return false;
+        Transform t = c.transform;
+        return t == transform || t.IsChildOf(transform);
+    }
+
+    private static float BoundsXyArea(Bounds b) => Mathf.Abs(b.size.x * b.size.y);
+
+    private static float Box2DArea(BoxCollider2D box)
+    {
+        Vector3 lossy = box.transform.lossyScale;
+        return Mathf.Abs(box.size.x * lossy.x * box.size.y * lossy.y);
+    }
+
+    private static float Box3DXyArea(BoxCollider box)
+    {
+        Vector3 lossy = box.transform.lossyScale;
+        return Mathf.Abs(box.size.x * lossy.x * box.size.y * lossy.y);
+    }
+
+    private static BoxCollider2D FindLargestBoxCollider2D(Transform root)
+    {
+        if (root == null)
+            return null;
+
+        BoxCollider2D[] all = root.GetComponentsInChildren<BoxCollider2D>(true);
+        BoxCollider2D best = null;
+        float bestArea = -1f;
+        for (int i = 0; i < all.Length; i++)
+        {
+            BoxCollider2D box = all[i];
+            if (box == null || !box.enabled)
+                continue;
+            float area = Box2DArea(box);
+            if (area > bestArea)
+            {
+                bestArea = area;
+                best = box;
+            }
+        }
+
+        return best;
+    }
+
+    private static BoxCollider FindLargestBoxCollider(Transform root)
+    {
+        if (root == null)
+            return null;
+
+        BoxCollider[] all = root.GetComponentsInChildren<BoxCollider>(true);
+        BoxCollider best = null;
+        float bestArea = -1f;
+        for (int i = 0; i < all.Length; i++)
+        {
+            BoxCollider box = all[i];
+            if (box == null || !box.enabled)
+                continue;
+            float area = Box3DXyArea(box);
+            if (area > bestArea)
+            {
+                bestArea = area;
+                best = box;
+            }
+        }
+
+        return best;
     }
 
     private void RebuildPlayfieldMask(float worldWidth, float worldHeight)
@@ -218,8 +409,9 @@ public class TetrisBoardBorder : MonoBehaviour
         if (_gridRoot == null)
             return;
 
-        _gridRoot.gameObject.SetActive(showGrid);
-        if (!showGrid)
+        bool gridVisible = showGrid && (!Application.isPlaying || MoreSettingsStore.BoardGrid);
+        _gridRoot.gameObject.SetActive(gridVisible);
+        if (!gridVisible)
             return;
 
         int verticalCount = Mathf.Max(0, width - 1);

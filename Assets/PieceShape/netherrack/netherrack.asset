@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: netherrack
   m_EditorClassIdentifier: 
   libraryName: netherrack
+  chineseDisplayName: 下界岩
   libraryWeight: 0.5
   isSolidEntity: 1
   isCombustible: 0

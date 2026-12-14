@@ -1,0 +1,32 @@
+{
+    "name": "cactus1",
+    "weight": 10,
+    "spritePath": "Assets/Sprites/Block/cactus_side.png",
+    "lockSfxPaths": [
+        "Assets/Audio/SFX/sand/Sand_dig1.ogg.mp3",
+        "Assets/Audio/SFX/sand/Sand_dig2.ogg.mp3",
+        "Assets/Audio/SFX/sand/Sand_dig3.ogg.mp3",
+        "Assets/Audio/SFX/sand/Sand_dig4.ogg.mp3"
+    ],
+    "lockSfxPath": "",
+    "pivotX": 1,
+    "pivotY": 1,
+    "cells": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+}

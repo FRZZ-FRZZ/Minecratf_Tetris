@@ -17,7 +17,8 @@ public class AchievementTestInput : MonoBehaviour
     [SerializeField] private AchievementSystem achievementSystem;
 
     [ChineseLabel("测试成就ID")]
-    [SerializeField] private string testAchievementId = "0";
+    [Tooltip("按 0 强制解锁该 ID；留空或 0 则用成就表第一条")]
+    [SerializeField] private string testAchievementId = "Temp";
 
     private void Awake()
     {
@@ -37,7 +38,17 @@ public class AchievementTestInput : MonoBehaviour
         if (enableTestUnlock &&
             (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
         {
-            achievementSystem.TryUnlock(testAchievementId);
+            string id = ResolveTestAchievementId();
+            if (string.IsNullOrEmpty(id))
+            {
+                Debug.LogWarning("[AchievementTestInput] 没有可用的测试成就 ID。", this);
+                return;
+            }
+
+            if (!achievementSystem.DebugForceUnlock(id))
+                Debug.Log($"[AchievementTestInput] 未能解锁（可能已解锁）: {id}", this);
+            else
+                Debug.Log($"[AchievementTestInput] 已强制解锁并写入 txt: {id}", this);
         }
 
         if (enableTestClear &&
@@ -46,14 +57,33 @@ public class AchievementTestInput : MonoBehaviour
             int cleared = achievementSystem.ClearAllUnlockStates();
             if (cleared <= 0)
                 Debug.Log("[AchievementTestInput] 成就表内没有已获得的成就。", this);
+            else
+                Debug.Log($"[AchievementTestInput] 已清除 {cleared} 条解锁并写回 txt。", this);
         }
+    }
+
+    private string ResolveTestAchievementId()
+    {
+        if (!string.IsNullOrWhiteSpace(testAchievementId) &&
+            !string.Equals(testAchievementId.Trim(), "0", System.StringComparison.Ordinal))
+            return testAchievementId.Trim();
+
+        var buffer = new System.Collections.Generic.List<AchievementDefinition>(8);
+        achievementSystem.CollectAllDefinitions(buffer);
+        for (int i = 0; i < buffer.Count; i++)
+        {
+            if (buffer[i] != null && !string.IsNullOrEmpty(buffer[i].Id))
+                return buffer[i].Id;
+        }
+
+        return "Temp";
     }
 
 #if UNITY_EDITOR
     private void OnValidate()
     {
-        if (string.IsNullOrWhiteSpace(testAchievementId))
-            testAchievementId = "0";
+        if (string.IsNullOrWhiteSpace(testAchievementId) || testAchievementId.Trim() == "0")
+            testAchievementId = "Temp";
     }
 #endif
 }

@@ -27,6 +27,9 @@ public class PieceShapeLibrary : ScriptableObject
     [ChineseLabel("库名称")]
     [SerializeField] private string libraryName = "未命名材质库";
 
+    [ChineseLabel("中文显示名称")]
+    [SerializeField] private string chineseDisplayName = "";
+
     [ChineseLabel("形状库标签")]
     [SerializeField] private string libraryTag = "";
 
@@ -71,6 +74,12 @@ public class PieceShapeLibrary : ScriptableObject
         string.IsNullOrWhiteSpace(libraryName)
             ? name
             : libraryName.Trim();
+
+    /// <summary>列表等界面用的中文名；未填时回退库名称。</summary>
+    public string ChineseDisplayName =>
+        string.IsNullOrWhiteSpace(chineseDisplayName)
+            ? LibraryName
+            : chineseDisplayName.Trim();
 
     /// <summary>自定义分组标签；未填时使用库名称。</summary>
     public string LibraryTag =>
@@ -125,6 +134,10 @@ public class PieceShapeLibrary : ScriptableObject
                 return lamp.EffectId;
             if (TryGetEffect<SlimeBlockSpecialEffect>(out var slime))
                 return slime.EffectId;
+            if (TryGetEffect<CactusSpecialEffect>(out var cactus))
+                return cactus.EffectId;
+            if (TryGetEffect<AnvilSpecialEffect>(out var anvil))
+                return anvil.EffectId;
             if (TryGetEffect<SandSpecialEffect>(out var sand))
                 return sand.EffectId;
             if (TryGetEffect<ScaffoldingSpecialEffect>(out var scaffolding))
@@ -133,6 +146,8 @@ public class PieceShapeLibrary : ScriptableObject
                 return bedrock.EffectId;
             if (TryGetEffect<CopperSpecialEffect>(out var copper))
                 return copper.EffectId;
+            if (TryGetEffect<SpongeSpecialEffect>(out var sponge))
+                return sponge.EffectId;
             if (TryGetEffect<WaterSpecialEffect>(out _))
                 return PieceShape.EffectWater;
             if (TryGetEffect<LavaSpecialEffect>(out _))
@@ -357,8 +372,14 @@ public class PieceShapeLibrary : ScriptableObject
         }
     }
 
+    /// <summary>
+    /// 方块 ↔ 特殊效果回调入口。关闭「启用方块特殊效果」时在此切断，不调用任何 <see cref="IPieceEffect"/>。
+    /// </summary>
     public void NotifyBeforeLock(TetrisBoard board, PieceShape lockingShape, int originX, int originY)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         var list = SpecialEffects;
         for (int i = 0; i < list.Count; i++)
         {
@@ -367,8 +388,12 @@ public class PieceShapeLibrary : ScriptableObject
         }
     }
 
+    /// <summary>棋盘变化后效果回调；关闭特殊效果时不派发。</summary>
     public void NotifyAfterBoardChanged(TetrisBoard board)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         var list = SpecialEffects;
         for (int i = 0; i < list.Count; i++)
         {
@@ -377,8 +402,12 @@ public class PieceShapeLibrary : ScriptableObject
         }
     }
 
+    /// <summary>抽到形状时效果回调；关闭特殊效果时不派发。</summary>
     public void NotifyShapeDrawn(PieceShape drawn, PieceShapeLibrarySelector selector)
     {
+        if (!MoreSettingsStore.PieceSpecialEffects)
+            return;
+
         var list = SpecialEffects;
         for (int i = 0; i < list.Count; i++)
         {
@@ -443,6 +472,9 @@ public class PieceShapeLibrary : ScriptableObject
         shape.topExposedSprite = TopExposedSprite;
         shape.sourceLibrary = this;
 
+        bool keepRandomSprite = shape.randomSpriteLocked && shape.stampedSprite != null;
+        Sprite lockedRandomSprite = keepRandomSprite ? shape.stampedSprite : null;
+
         if (pieceSprite != null)
             shape.stampedSprite = pieceSprite;
         else if (shape.stampedSprite == null)
@@ -463,11 +495,84 @@ public class PieceShapeLibrary : ScriptableObject
             water.StampRuntimeMeta(shape);
         if (TryGetEffect(out LavaSpecialEffect lava))
             lava.StampRuntimeMeta(shape);
+        if (TryGetEffect(out SeaLanternSpecialEffect seaLantern))
+            seaLantern.StampRuntimeMeta(shape);
+
+        if (TryGetEffect(out RandomSpritePieceEffect randomSprite))
+        {
+            if (keepRandomSprite)
+            {
+                shape.stampedSprite = lockedRandomSprite;
+                shape.animatedMaskSprite = lockedRandomSprite;
+            }
+            else
+            {
+                randomSprite.StampRuntimeMeta(shape);
+            }
+        }
 
         if (shape.animatedMaskSprite == null)
             shape.animatedMaskSprite = shape.stampedSprite;
 
         if (lockSfxClips != null && lockSfxClips.Length > 0)
             shape.stampedLockSfx = lockSfxClips;
+    }
+
+    /// <summary>开屏预加载：解析形状 JSON、贴图与锁定音效。</summary>
+    public void WarmRuntimeAssets()
+    {
+        EnsureLoaded();
+        for (int i = 0; i < _shapes.Count; i++)
+        {
+            PieceShape shape = _shapes[i];
+            if (shape == null)
+                continue;
+
+            StampRuntimeMeta(shape);
+            if (TryGetEffect(out RandomSpritePieceEffect randomSprite))
+            {
+                // 预热只加载贴图，不把库内模板锁死成某次随机结果
+                shape.randomSpriteLocked = false;
+                if (pieceSprite != null)
+                    shape.stampedSprite = pieceSprite;
+                Sprite[] pool = randomSprite.Sprites;
+                if (pool != null)
+                {
+                    for (int s = 0; s < pool.Length; s++)
+                        TouchSprite(pool[s]);
+                }
+            }
+
+            TouchSprite(shape.stampedSprite);
+            TouchSprite(shape.topExposedSprite);
+            TouchSprite(shape.animatedMaskSprite);
+            if (shape.animatedFrames != null)
+            {
+                for (int f = 0; f < shape.animatedFrames.Length; f++)
+                    TouchSprite(shape.animatedFrames[f]);
+            }
+        }
+
+        TouchClips(lockSfxClips);
+    }
+
+    private static void TouchSprite(Sprite sprite)
+    {
+        if (sprite != null && sprite.texture != null)
+            _ = sprite.texture.width;
+    }
+
+    private static void TouchClips(AudioClip[] clips)
+    {
+        if (clips == null)
+            return;
+        for (int i = 0; i < clips.Length; i++)
+        {
+            AudioClip clip = clips[i];
+            if (clip == null)
+                continue;
+            if (clip.loadState != AudioDataLoadState.Loaded)
+                clip.LoadAudioData();
+        }
     }
 }

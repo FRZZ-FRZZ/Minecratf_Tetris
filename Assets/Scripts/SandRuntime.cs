@@ -10,6 +10,8 @@ public class SandRuntime : MonoBehaviour
 {
     private TetrisBoard _board;
     private SandSpecialEffect _effect;
+    private string _boundSandTag;
+    private float _boundFallSpeed = 12f;
     private Transform _fallingRoot;
     private readonly List<FallingSand> _falling = new List<FallingSand>(32);
     private readonly List<Vector2Int> _scanScratch = new List<Vector2Int>(32);
@@ -54,6 +56,23 @@ public class SandRuntime : MonoBehaviour
             _effect = effect;
     }
 
+    /// <summary>无独立沙子效果时（如仙人掌底部），直接绑定沙子标签与下落速度。</summary>
+    public void BindSandParams(string sandTag, float fallCellsPerSecond)
+    {
+        if (!string.IsNullOrWhiteSpace(sandTag))
+            _boundSandTag = sandTag.Trim();
+        _boundFallSpeed = Mathf.Max(0.1f, fallCellsPerSecond);
+    }
+
+    private bool HasSandBinding =>
+        _effect != null || !string.IsNullOrEmpty(_boundSandTag);
+
+    private string ResolvedSandTag =>
+        _effect != null ? _effect.SandTag : _boundSandTag;
+
+    private float ResolvedFallSpeed =>
+        _effect != null ? _effect.FallCellsPerSecond : _boundFallSpeed;
+
     private void Awake()
     {
         if (_board == null)
@@ -62,7 +81,7 @@ public class SandRuntime : MonoBehaviour
 
     private void Update()
     {
-        if (_board == null || _effect == null || _board.Border == null)
+        if (_board == null || !HasSandBinding || _board.Border == null)
             return;
 
         if (_falling.Count > 0)
@@ -70,6 +89,14 @@ public class SandRuntime : MonoBehaviour
     }
 
     private void LateUpdate()
+    {
+        if (GameplayClock.Instance != null && GameplayClock.Instance.IsDriving)
+            return;
+
+        PostBoardTick();
+    }
+
+    public void PostBoardTick()
     {
         if (!_scanQueued || _suppressScan)
             return;
@@ -81,14 +108,14 @@ public class SandRuntime : MonoBehaviour
     /// <summary>排队扫描（LateUpdate 执行，避免抢在锁定消行之前脱离沙子）。</summary>
     public void ScanAndStartFalling()
     {
-        if (_suppressScan || _board == null || _effect == null)
+        if (_suppressScan || _board == null || !HasSandBinding)
             return;
         _scanQueued = true;
     }
 
     private void ExecuteScanAndStartFalling()
     {
-        if (_suppressScan || _board == null || _effect == null || _board.Border == null)
+        if (_suppressScan || _board == null || !HasSandBinding || _board.Border == null)
             return;
 
         bool detachedAny = false;
@@ -112,7 +139,7 @@ public class SandRuntime : MonoBehaviour
     /// </summary>
     public void InstantSettleAll()
     {
-        if (_board == null || _effect == null)
+        if (_board == null || !HasSandBinding)
             return;
 
         _scanQueued = false;
@@ -142,10 +169,10 @@ public class SandRuntime : MonoBehaviour
 
     private void DetachAllWillFall(ref bool changed)
     {
-        if (_board == null || _effect == null || _board.Border == null)
+        if (_board == null || !HasSandBinding || _board.Border == null)
             return;
 
-        string tag = _effect.SandTag;
+        string tag = ResolvedSandTag;
         if (string.IsNullOrEmpty(tag))
             return;
 
@@ -224,11 +251,11 @@ public class SandRuntime : MonoBehaviour
 
     private void TickFalling(float dt)
     {
-        if (_falling.Count == 0 || _effect == null)
+        if (_falling.Count == 0 || !HasSandBinding)
             return;
 
         AssignLandTargets();
-        float speed = _effect.FallCellsPerSecond;
+        float speed = ResolvedFallSpeed;
         bool anyAlive = false;
         bool anyMoving = false;
 
@@ -308,6 +335,8 @@ public class SandRuntime : MonoBehaviour
                 AchievementSystem.Instance?.NotifyUniqueLineCleared();
         }
         _suppressScan = false;
+        if (cleared > 0)
+            AchievementSystem.Instance?.NotifySandFallLineCleared();
         return cleared > 0;
     }
 
@@ -322,17 +351,24 @@ public class SandRuntime : MonoBehaviour
     }
 
     /// <summary>
-    /// 会下落：正下方为空/火焰，或下方是同样会下落的沙子；
-    /// 盘底 / 非沙占用（固体/玻璃/树叶等）为稳固支撑；火焰不算支撑。
+    /// 会下落：正下方为空/火焰/未吞噬硫格，或下方是同样会下落的沙子；
+    /// 盘底 / 非沙占用（固体/玻璃/树叶等）为稳固支撑；火焰与未吞噬硫格不算支撑（落入硫格并吞噬）。
     /// </summary>
     private bool WillFall(int x, int y, string tag)
     {
         if (_board == null || !_board.HasEffectTag(x, y, tag))
             return false;
+        // 硫吞噬后仍 retain 沙子标签，不可当作沙子下落
+        if (_board.IsSulfurAlreadyDevouredCell(x, y))
+            return false;
 
         int belowY = y - 1;
         if (belowY < 0)
             return false;
+
+        // 与活动块锁定一致：未吞噬硫格可被覆盖，不托住沙子
+        if (_board.IsDevourableSulfurLandingCell(x, belowY))
+            return true;
 
         if (!_board.IsSandSupportCell(x, belowY))
             return true;
@@ -350,7 +386,47 @@ public class SandRuntime : MonoBehaviour
 
         _columnNextFree.Clear();
 
-        var order = new List<FallingSand>(_falling);
+        // 每列仅最高的一粒可落入未吞噬硫格；其余粒不沉入硫，叠在硫/已占格上方。
+        var sulfurSinkByColumn = new Dictionary<int, FallingSand>(16);
+        for (int i = 0; i < _falling.Count; i++)
+        {
+            FallingSand sand = _falling[i];
+            if (sand == null || !WouldLandOnDevourableSulfur(sand))
+                continue;
+
+            if (!sulfurSinkByColumn.TryGetValue(sand.X, out FallingSand current) ||
+                sand.GridY > current.GridY)
+                sulfurSinkByColumn[sand.X] = sand;
+        }
+
+        // 先安置各列「进硫」粒，预留下方占用
+        foreach (KeyValuePair<int, FallingSand> pair in sulfurSinkByColumn)
+        {
+            FallingSand sand = pair.Value;
+            int fromY = Mathf.Max(0, Mathf.CeilToInt(sand.GridY - 0.0001f));
+            int landY = _board.FindFallLandY(sand.X, fromY);
+            landY = SinkLandYIntoDevourableSulfur(sand.X, landY);
+
+            if (landY >= _board.Height)
+                landY = Mathf.Max(0, _board.Height - 1);
+
+            sand.LandY = landY;
+            _columnNextFree[sand.X] = landY + 1;
+        }
+
+        // 其余粒自下而上叠落，不再沉入硫
+        var order = new List<FallingSand>(_falling.Count);
+        for (int i = 0; i < _falling.Count; i++)
+        {
+            FallingSand sand = _falling[i];
+            if (sand == null)
+                continue;
+            if (sulfurSinkByColumn.TryGetValue(sand.X, out FallingSand sinker) &&
+                ReferenceEquals(sinker, sand))
+                continue;
+            order.Add(sand);
+        }
+
         order.Sort((a, b) =>
         {
             int cy = a.GridY.CompareTo(b.GridY);
@@ -360,18 +436,17 @@ public class SandRuntime : MonoBehaviour
         for (int i = 0; i < order.Count; i++)
         {
             FallingSand sand = order[i];
-            if (sand == null)
-                continue;
-
             int fromY = Mathf.Max(0, Mathf.CeilToInt(sand.GridY - 0.0001f));
             int landY = _board.FindFallLandY(sand.X, fromY);
+            // 非进硫粒：停在硫上方，不调用 Sink
 
             if (_columnNextFree.TryGetValue(sand.X, out int reserved))
                 landY = Mathf.Max(landY, reserved);
 
             while (landY < _board.Height &&
-                   _board.IsOccupied(sand.X, landY) &&
-                   !_board.IsFire(sand.X, landY))
+                   ((_board.IsOccupied(sand.X, landY) &&
+                     !_board.IsFire(sand.X, landY)) ||
+                    _board.IsDevourableSulfurLandingCell(sand.X, landY)))
                 landY++;
 
             if (landY >= _board.Height)
@@ -380,6 +455,18 @@ public class SandRuntime : MonoBehaviour
             sand.LandY = landY;
             _columnNextFree[sand.X] = landY + 1;
         }
+    }
+
+    /// <summary>若按现行 FindFall+沉硫，该粒会落在未吞噬硫格上。</summary>
+    private bool WouldLandOnDevourableSulfur(FallingSand sand)
+    {
+        if (sand == null || _board == null)
+            return false;
+
+        int fromY = Mathf.Max(0, Mathf.CeilToInt(sand.GridY - 0.0001f));
+        int landY = _board.FindFallLandY(sand.X, fromY);
+        landY = SinkLandYIntoDevourableSulfur(sand.X, landY);
+        return _board.IsDevourableSulfurLandingCell(sand.X, landY);
     }
 
     private int ResolveLandY(FallingSand sand)
@@ -391,13 +478,45 @@ public class SandRuntime : MonoBehaviour
         if (landY < 0)
             landY = 0;
 
-        while (landY < _board.Height &&
-               _board.IsOccupied(sand.X, landY) &&
-               !_board.IsFire(sand.X, landY))
-            landY++;
+        // LandY 已在 AssignLandTargets 定案：仅进硫粒的 LandY 落在未吞噬硫格上。
+        bool allowSulfur = _board.IsDevourableSulfurLandingCell(sand.X, landY);
+        while (landY < _board.Height)
+        {
+            bool onSulfur = _board.IsDevourableSulfurLandingCell(sand.X, landY);
+            if (!allowSulfur && onSulfur)
+            {
+                landY++;
+                continue;
+            }
+
+            if (_board.IsOccupied(sand.X, landY) &&
+                !_board.IsFire(sand.X, landY) &&
+                !onSulfur)
+            {
+                landY++;
+                continue;
+            }
+
+            break;
+        }
 
         if (landY >= _board.Height)
             landY = Mathf.Max(0, _board.Height - 1);
+
+        return landY;
+    }
+
+    /// <summary>
+    /// FindFallLandY 把未吞噬硫格当支撑停在其上方；沙子应像活动块锁定一样落入该硫格。
+    /// </summary>
+    private int SinkLandYIntoDevourableSulfur(int x, int landY)
+    {
+        if (_board == null || landY <= 0)
+            return landY;
+
+        int belowY = landY - 1;
+        if (_board.IsDevourableSulfurLandingCell(x, belowY))
+            return belowY;
 
         return landY;
     }

@@ -69,6 +69,14 @@ public class ScaffoldingRuntime : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (GameplayClock.Instance != null && GameplayClock.Instance.IsDriving)
+            return;
+
+        PostBoardTick();
+    }
+
+    public void PostBoardTick()
+    {
         if (!_scanQueued || _suppressScan)
             return;
 
@@ -299,6 +307,8 @@ public class ScaffoldingRuntime : MonoBehaviour
                 AchievementSystem.Instance?.NotifyUniqueLineCleared();
         }
         _suppressScan = false;
+        if (cleared > 0)
+            AchievementSystem.Instance?.NotifyScaffoldingCollapseLineCleared();
         return cleared > 0;
     }
 
@@ -318,6 +328,9 @@ public class ScaffoldingRuntime : MonoBehaviour
     private bool WillFall(int x, int y, string tag)
     {
         if (_board == null || !_board.HasEffectTag(x, y, tag))
+            return false;
+        // 硫吞噬后仍 retain 脚手架标签，不可当作悬空脚手架下落
+        if (_board.IsSulfurAlreadyDevouredCell(x, y))
             return false;
 
         return !_board.IsScaffoldingStable(x, y, tag);
@@ -401,6 +414,7 @@ public class ScaffoldingRuntime : MonoBehaviour
             sr.gameObject.name = "FallingScaffolding";
         }
 
+        TetrisBoard.StripBurnOverlayFromRenderer(sr);
         sr.enabled = true;
         sr.sortingOrder = 70;
         sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;

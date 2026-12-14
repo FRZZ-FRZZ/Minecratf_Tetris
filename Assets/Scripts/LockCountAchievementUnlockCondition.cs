@@ -18,7 +18,15 @@ public class LockCountAchievementUnlockCondition : AchievementUnlockCondition
         if (system == null || def == null || system.IsUnlocked(def))
             return;
 
-        if (AchievementStore.PieceLockCount >= requiredLockCount)
+        int locks = AchievementStore.PieceLockCount;
+        if (system.DebugUnlockEventsEnabled)
+        {
+            Debug.Log(
+                $"[AchievementUnlock][LockCount] id={def.Id} locks={locks}/{requiredLockCount}",
+                system);
+        }
+
+        if (locks >= requiredLockCount)
             system.TryUnlock(def);
     }
 }

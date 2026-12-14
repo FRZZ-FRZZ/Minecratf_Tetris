@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: scaffolding
   m_EditorClassIdentifier: 
   libraryName: scaffolding
+  chineseDisplayName: 脚手架
   libraryTag: 
   libraryWeight: 1
   isSolidEntity: 0

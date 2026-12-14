@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Barrier
   m_EditorClassIdentifier: 
   libraryName: Barrier
+  chineseDisplayName: 屏障
   libraryWeight: 0.02
   isSolidEntity: 1
   isCombustible: 0

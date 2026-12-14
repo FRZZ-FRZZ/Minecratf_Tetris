@@ -71,7 +71,7 @@ public class FluidRuntime : MonoBehaviour
 
     /// <summary>
     /// 该格是否「停稳满液」：液量 ≥ FullLineClearMin，本格无需继续模拟，且无飞向本格的下落动画。
-    /// 消行按格判定，不要求全盘停流。
+    /// 消行按格判定；对流体用加强停稳检测，避免未稳满液误消行/误播音效。
     /// </summary>
     public bool IsCellFluidSettledForLineClear(FluidKind kind, int x, int y)
     {
@@ -84,13 +84,10 @@ public class FluidRuntime : MonoBehaviour
         if (GetHiddenFallAmount(kind, x, y) > 0)
             return false;
 
-        if (_simulators.TryGetValue(kind, out FluidSimulator simulator) &&
-            simulator.CellNeedsFlowSimulation(x, y))
-        {
-            return false;
-        }
+        if (!_simulators.TryGetValue(kind, out FluidSimulator simulator) || simulator == null)
+            return true;
 
-        return true;
+        return simulator.CellIsSettledForLineClear(x, y);
     }
 
     public void InstantSettleAll()
@@ -200,6 +197,7 @@ public class FluidRuntime : MonoBehaviour
 
         _effectConfigs[config.FluidKind] = config;
         EnsureSimulator(config.FluidKind);
+        EnqueueUnsettledFluid(config.FluidKind);
     }
 
     public void ScanAndStartFalling(FluidKind kind)
@@ -210,20 +208,26 @@ public class FluidRuntime : MonoBehaviour
     /// <summary>棋盘变化后仅唤醒未稳定流体格，不做全盘重扫与瞬间铺平。</summary>
     public void WakeUnsettledFluid(FluidKind kind)
     {
-        if (IsSimulating(kind))
+        if (!MoreSettingsStore.FluidFlowEnabled)
             return;
 
-        EnsureSimulator(kind)?.WakeUnsettledCells();
+        EnsureSimulator(kind)?.EnqueueUnsettledCells();
     }
 
     /// <summary>消行/反应等：并入未稳定格，流动进行中也不打断。</summary>
     public void EnqueueUnsettledFluid(FluidKind kind)
     {
+        if (!MoreSettingsStore.FluidFlowEnabled)
+            return;
+
         EnsureSimulator(kind)?.EnqueueUnsettledCells();
     }
 
     public void EnqueueFluidCell(FluidKind kind, int x, int y)
     {
+        if (!MoreSettingsStore.FluidFlowEnabled)
+            return;
+
         EnsureSimulator(kind)?.EnqueueFluidCell(x, y);
     }
 
@@ -244,6 +248,12 @@ public class FluidRuntime : MonoBehaviour
 
     private void Update()
     {
+        if (!MoreSettingsStore.FluidFlowEnabled)
+            return;
+
+        if (GameplayClock.Instance != null && GameplayClock.Instance.IsDriving)
+            return;
+
         if (_board == null || _effectConfigs.Count == 0)
             return;
 
@@ -258,6 +268,29 @@ public class FluidRuntime : MonoBehaviour
             _simAccumulator -= tickDuration;
             ticks++;
             ProcessSimulationTick();
+        }
+    }
+
+    /// <summary>统一 tick 驱动：按 fluidSimulationHz 累加后执行流体模拟步。</summary>
+    public void SimulationTick(float dt)
+    {
+        if (!MoreSettingsStore.FluidFlowEnabled)
+            return;
+
+        if (_board == null || _effectConfigs.Count == 0)
+            return;
+
+        float hz = Mathf.Max(1f, fluidSimulationHz);
+        float tickDuration = 1f / hz;
+        _simAccumulator += dt;
+
+        int tickCap = Mathf.Max(1, maxSimulationTicksPerFrame);
+        int ran = 0;
+        while (_simAccumulator >= tickDuration && ran < tickCap)
+        {
+            _simAccumulator -= tickDuration;
+            ProcessSimulationTick();
+            ran++;
         }
     }
 
@@ -329,6 +362,14 @@ public class FluidRuntime : MonoBehaviour
     }
 
     private void LateUpdate()
+    {
+        if (GameplayClock.Instance != null && GameplayClock.Instance.IsDriving)
+            return;
+
+        PostBoardTick();
+    }
+
+    public void PostBoardTick()
     {
         _kindScratch.Clear();
         _kindScratch.AddRange(_simulators.Keys);

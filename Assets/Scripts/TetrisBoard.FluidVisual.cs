@@ -155,7 +155,9 @@ public partial class TetrisBoard
 
         if (_liquidRenderers != null && _liquidRenderers[x, y] != null)
         {
-            Destroy(_liquidRenderers[x, y].gameObject);
+            GameObject go = _liquidRenderers[x, y].gameObject;
+            go.SetActive(false);
+            Destroy(go);
             _liquidRenderers[x, y] = null;
         }
 
@@ -215,6 +217,35 @@ public partial class TetrisBoard
             for (int x = 0; x < w; x++)
                 RefreshLiquidCellVisual(x, y);
         }
+    }
+
+    /// <summary>将场上所有水体（液体格与含水底层）统一为指定水色并刷新视觉。</summary>
+    public void ApplyGlobalWaterTint(Color tint)
+    {
+        if (!_initialized || boardBorder == null || _waterUnderlayTints == null)
+            return;
+
+        if (tint.a <= 0.0001f)
+            return;
+
+        int w = boardBorder.Width;
+        int h = boardBorder.Height;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                bool hasLiquid = GetFluidAmount(FluidKind.Water, x, y) >= FluidConstants.MinAmount;
+                bool hasFilled = _containsWater != null && _containsWater[x, y];
+                if (!hasLiquid && !hasFilled)
+                    continue;
+
+                _waterUnderlayTints[x, y] = tint;
+                if (hasFilled)
+                    ApplyWaterFilledVisual(x, y, tint);
+            }
+        }
+
+        RefreshAllLiquidVisuals();
     }
 
     private bool IsWaterContainingCell(int x, int y) =>

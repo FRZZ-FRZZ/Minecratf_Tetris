@@ -28,6 +28,9 @@ public partial class TetrisBoard
         if (!CanReceiveFluid(kind, toX, toY) && dst < FluidConstants.MinAmount)
             return false;
 
+        if (IsSulfurAlreadyDevouredCell(toX, toY))
+            return false;
+
         bool horizontal = fromY == toY;
         if (horizontal)
         {

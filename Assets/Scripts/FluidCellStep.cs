@@ -42,16 +42,7 @@ internal sealed class FluidCellStep
         if (!_columns.CanFlowDown(x) &&
             _columns.CanSpreadHorizontalNow(x, y))
         {
-            if (_horizontal.HasPathfindDropColumn(x, y, out _))
-            {
-                if (_horizontal.TryTowardDrop(x, y))
-                    changed = true;
-            }
-            else if (_needs.HasSpreadableHorizontalImbalance(x, y) &&
-                     _horizontal.TryEqualize(x, y))
-            {
-                changed = true;
-            }
+            changed |= TrySpreadHorizontal(x, y);
         }
 
         amount = board.GetFluidAmount(kind, x, y);
@@ -97,20 +88,36 @@ internal sealed class FluidCellStep
         if (!_columns.CanSpreadHorizontalNow(x, y))
             return changed;
 
-        if (_horizontal.HasPathfindDropColumn(x, y, out _))
+        if (TrySpreadHorizontal(x, y))
+            changed = true;
+        else if (board.GetFluidFallCapacity(kind, x, y) > 0)
         {
-            if (_horizontal.TryTowardDrop(x, y))
+            int targetY = board.FindFluidFallTargetY(kind, x, y);
+            if (targetY >= 0 && board.TryFallFluid(kind, x, y, _host.StepMoveCap))
+            {
                 changed = true;
+                _host.MarkPending(x, targetY);
+                _host.MarkVisual(x, targetY);
+                _host.MarkPending(x, y);
+                _host.MarkVisual(x, y);
+            }
         }
         else if (!_columns.CanFallVerticallyNow(x, y))
-        {
             _host.MarkPending(x, y);
-        }
-        else if (_needs.HasSpreadableHorizontalImbalance(x, y) &&
-                 _horizontal.TryEqualize(x, y))
-        {
-            changed = true;
-        }
+
+        return changed;
+    }
+
+    /// <summary>侧向寻路落点与横向找平并行：寻路只朝落点列挪一步，其余方向仍应找平（如右侧空格）。</summary>
+    private bool TrySpreadHorizontal(int x, int y)
+    {
+        bool changed = false;
+
+        if (_horizontal.HasPathfindDropColumn(x, y, out _))
+            changed |= _horizontal.TryTowardDrop(x, y);
+
+        if (_needs.HasSpreadableHorizontalImbalance(x, y))
+            changed |= _horizontal.TryEqualize(x, y);
 
         return changed;
     }

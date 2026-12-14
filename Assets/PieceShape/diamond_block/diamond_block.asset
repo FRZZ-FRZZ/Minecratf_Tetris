@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cf8a3ab4bf46e740ade59f7287768d1, type: 3}
+  m_Name: diamond_block
+  m_EditorClassIdentifier: 
+  libraryName: diamond_block
+  chineseDisplayName: "\u94BB\u77F3\u5757"
+  libraryTag: 
+  libraryWeight: 0.5
+  isSolidEntity: 1
+  isCombustible: 0
+  pieceSprite: {fileID: 21300000, guid: 681ec635021bedd4aac4e557b1df7f01, type: 3}
+  lockSfxClips:
+  - {fileID: 8300000, guid: 2bfcdc8ac1fbe6a4da6f7d1f512dea0c, type: 3}
+  - {fileID: 8300000, guid: 4ae9c7c97d4960147b969c2445081118, type: 3}
+  - {fileID: 8300000, guid: fe4cae681a3e8284586f451ff928ddfb, type: 3}
+  specialEffects: []
+  specialEffect: {fileID: 0}
+  shapeEntries:
+  - jsonAsset: {fileID: 4900000, guid: 9f33ec6937074254fbb92d53be0ea4da, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: b43606046cbcba64c907b2e2459cec97, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: cada1d5eea0c3b044a47844f62f70ac8, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: b3b67d04017381c45b990dc092e95302, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: fb6c714c97f37e3438ff7755f81d310e, type: 3}
+    weight: 1
+  - jsonAsset: {fileID: 4900000, guid: 7b6eb6768fadd3a418d3e4ae3c43ee51, type: 3}
+    weight: 2
+  - jsonAsset: {fileID: 4900000, guid: c2ead079a7ace294e862cc85cd03ccea, type: 3}
+    weight: 1
+  shapeJsonAssets: []
